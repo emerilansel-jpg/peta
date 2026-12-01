@@ -837,7 +837,7 @@ export function AdminGrowth() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border">
-                            {Array.from(new Map((rollingKpi.periods || []).flatMap((period) => period.users.map((user) => [user.user_id, user]))).values()).slice(0, 50).map((user) => (
+                            {Array.from(new Map((rollingKpi.periods || []).flatMap((period) => period.users.map((user) => [user.user_id, user]) )).values()).map((user) => (
                               <tr key={user.user_id}>
                                 <td className="py-2 pr-3"><b className="text-dark">{user.full_name}</b><span className="block text-[10px] text-muted">{user.email}</span></td>
                                 {[7, 14, 30].map((days) => {
