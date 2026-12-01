@@ -12,7 +12,7 @@ import { Button } from '../../components/Button';
 import { CardSkeleton } from '../../components/Skeleton';
 import { toast } from '../../components/Toast';
 import {
-  getGrowthOverview, getGrowthKpiSummary, getUserActivityMonitoring, getRecruiterPerformance,
+  getGrowthOverview, getGrowthKpiSummary, getGrowthRollingKpiSummary, getUserActivityMonitoring, getRecruiterPerformance,
   getCampaigns, createCampaign, deleteCampaign, getInvitations, createInvitation,
   updateInvitation, getFollowupQueue, createFollowup, updateFollowup, getUserGrowthDetail,
   updateRecruiterInviteCode,
@@ -146,6 +146,16 @@ export function AdminGrowth() {
     queryKey: ['growthKpiSummary', kpiPeriod],
     queryFn: () => getGrowthKpiSummary(kpiPeriod),
   });
+
+  const { data: rollingKpi, isLoading: rollingKpiLoading, refetch: refetchRollingKpi } = useQuery({
+    queryKey: ['growthRollingKpi'],
+    queryFn: getGrowthRollingKpiSummary,
+  });
+
+  const rollingKpiByDays = useMemo(
+    () => new Map((rollingKpi?.periods || []).map((period) => [period.days, period])),
+    [rollingKpi],
+  );
 
   const { data: overview, isLoading: overviewLoading, refetch: refetchOverview } = useQuery({
     queryKey: ['growthOverview', dateFilters, selectedCampaign, selectedRecruiter],
@@ -451,6 +461,7 @@ export function AdminGrowth() {
               onClick={() => {
                 refetchOverview();
                 refetchKpi();
+                refetchRollingKpi();
                 refetchCampaigns();
                 refetchRecruiters();
                 refetchUsers();
@@ -760,6 +771,67 @@ export function AdminGrowth() {
                           <p className={`text-lg font-black mt-1 ${color}`}>{value}</p>
                         </div>
                       ))}
+                    </div>
+                  )}
+                </Card>
+
+                {/* Rolling activity KPI windows */}
+                <Card className="p-4 bg-white border border-border">
+                  <div className="mb-4">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted">KPI Keaktifan Rolling</h3>
+                    <p className="text-[11px] text-muted mt-1">
+                      Tolak ukur 90% dari hari kerja pada 7, 14, dan 30 hari terakhir. Semua task yang diambil dihitung; weekend bonus.
+                    </p>
+                  </div>
+                  {rollingKpiLoading || !rollingKpi ? (
+                    <div className="text-xs text-muted py-4">Memuat KPI rolling...</div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        {[7, 14, 30].map((days) => {
+                          const period = rollingKpiByDays.get(days);
+                          if (!period) return null;
+                          return (
+                            <div key={days} className="rounded-2xl border border-border bg-light/50 p-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-black text-dark">{days} Hari</span>
+                                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${period.members_meeting_kpi > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
+                                  {period.members_meeting_kpi}/{period.total_members} ≥90%
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-muted mt-1">
+                                {period.target_weekdays} hari kerja · rata-rata {period.average_kpi_percentage}%
+                              </p>
+                              <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+                                <div><b className="block text-dark">{period.total_counted_tasks}</b><span className="text-[10px] text-muted">diambil</span></div>
+                                <div><b className="block text-blue-700">{period.total_in_progress_tasks}</b><span className="text-[10px] text-muted">progress</span></div>
+                                <div><b className="block text-rose-700">{period.total_rejected_tasks}</b><span className="text-[10px] text-muted">reject</span></div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b border-border text-[10px] font-extrabold uppercase text-muted">
+                            <tr>
+                              <th className="py-2 pr-3">User</th>
+                              {[7, 14, 30].map((days) => <th key={days} className="py-2 px-3 text-center">{days} hari</th>)}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {Array.from(new Map((rollingKpi.periods || []).flatMap((period) => period.users.map((user) => [user.user_id, user]))).values()).slice(0, 50).map((user) => (
+                              <tr key={user.user_id}>
+                                <td className="py-2 pr-3"><b className="text-dark">{user.full_name}</b><span className="block text-[10px] text-muted">{user.email}</span></td>
+                                {[7, 14, 30].map((days) => {
+                                  const row = rollingKpiByDays.get(days)?.users.find((item) => item.user_id === user.user_id);
+                                  return <td key={days} className={`py-2 px-3 text-center font-black ${row?.meets_kpi ? 'text-emerald-700' : 'text-rose-700'}`}>{row ? `${row.kpi_percentage}%` : '-' }<span className="block text-[10px] font-normal text-muted">{row ? `${row.weekday_active_days}/${row.target_weekdays} hari` : ''}</span></td>;
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   )}
                 </Card>

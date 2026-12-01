@@ -578,6 +578,20 @@ assert.ok(growthCode.includes('KPI Aktivitas Bulanan'), 'Growth page must displa
 assert.ok(growthCode.includes('KPI %'), 'Growth CSV must export KPI percentage');
 console.log('  ✓ Monthly weekday KPI, approval/rejection counting, weekend bonus, and export verified.');
 
+// 31. Verify rolling 7/14/30-day activity KPI contract
+console.log('31. Checking rolling 7/14/30-day activity KPI contract...');
+const rollingKpiPath = path.join(rootDir, 'supabase', 'migrations', '20261201020000_growth_rolling_activity_kpi.sql');
+const rollingKpiSql = fs.readFileSync(rollingKpiPath, 'utf8');
+assert.ok(rollingKpiSql.includes('get_growth_rolling_kpi_summary'), 'Rolling KPI RPC must exist');
+assert.ok(rollingKpiSql.includes("(7, '7 hari'"), '7-day KPI window must exist');
+assert.ok(rollingKpiSql.includes("(14, '14 hari'"), '14-day KPI window must exist');
+assert.ok(rollingKpiSql.includes("(30, '30 hari'"), '30-day KPI window must exist');
+assert.ok(rollingKpiSql.includes('>= 0.9'), 'Rolling KPI must use 90% threshold');
+assert.ok(rollingKpiSql.includes("ta.status IN ('in_progress', 'submitted', 'approved', 'rejected')"), 'Rolling KPI must count every assignment status');
+assert.ok(growthCode.includes('getGrowthRollingKpiSummary'), 'Growth page must load rolling KPI');
+assert.ok(growthCode.includes('KPI Keaktifan Rolling'), 'Growth page must display rolling KPI');
+console.log('  ✓ Rolling 7/14/30-day KPI windows and 90% threshold verified.');
+
 console.log('  ✓ Ranking Forum now consumes resolved SERP URLs and rejects redirect wrappers.');
 
 

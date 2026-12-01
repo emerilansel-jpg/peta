@@ -2768,6 +2768,29 @@ export type GrowthKpiSummary = {
   users: GrowthKpiUser[];
 };
 
+export type GrowthRollingPeriod = {
+  days: number;
+  label: string;
+  period_start: string;
+  period_end: string;
+  target_weekdays: number;
+  total_members: number;
+  members_with_activity: number;
+  members_meeting_kpi: number;
+  average_kpi_percentage: number;
+  total_counted_tasks: number;
+  total_in_progress_tasks: number;
+  total_approved_tasks: number;
+  total_rejected_tasks: number;
+  users: GrowthKpiUser[];
+};
+
+export type GrowthRollingKpiSummary = {
+  as_of: string;
+  kpi_target_percentage: number;
+  periods: GrowthRollingPeriod[];
+};
+
 export type RecruiterPerformanceRow = {
   recruiter_id: string;
   recruiter_name: string;
@@ -2847,6 +2870,12 @@ export type FollowupRow = {
   invitation?: { full_name: string; phone: string | null; invitation_code: string } | null;
   assignee?: { full_name: string } | null;
 };
+
+export async function getGrowthRollingKpiSummary(): Promise<GrowthRollingKpiSummary> {
+  const { data, error } = await supabase.rpc('get_growth_rolling_kpi_summary');
+  if (error) throw new Error(error.message || 'Gagal memuat KPI rolling aktivitas.');
+  return data as GrowthRollingKpiSummary;
+}
 
 export async function getGrowthKpiSummary(period?: string): Promise<GrowthKpiSummary> {
   const { data, error } = await supabase.rpc('get_growth_kpi_summary', {
