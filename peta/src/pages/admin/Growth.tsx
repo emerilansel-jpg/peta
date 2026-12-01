@@ -701,6 +701,29 @@ export function AdminGrowth() {
               <CardSkeleton />
             ) : overview ? (
               <>
+                {/* KPI summary is intentionally first: Overview must show army performance. */}
+                <Card className="p-4 bg-white border border-border">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-muted">KPI Keaktifan Army</h3>
+                      <p className="text-[11px] text-muted mt-1">Rolling 7/14/30 hari · target 90% task weekday · semua akuisisi</p>
+                    </div>
+                    <span className="text-[10px] font-bold text-muted">Live</span>
+                  </div>
+                  {rollingKpiLoading ? (
+                    <p className="text-xs text-muted">Memuat KPI...</p>
+                  ) : rollingKpiError ? (
+                    <div className="flex items-center justify-between text-xs text-danger"><span>Gagal memuat KPI.</span><Button size="sm" variant="outline" onClick={() => refetchRollingKpi()}>Coba lagi</Button></div>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-3">
+                      {[7, 14, 30].map((days) => {
+                        const period = rollingKpiByDays.get(days);
+                        return <div key={days} className="rounded-xl bg-light/70 border border-border p-3"><p className="text-[10px] font-bold uppercase text-muted">{days} hari</p><p className="text-xl font-black text-primary mt-1">{period?.average_kpi_percentage ?? 0}%</p><p className="text-[10px] text-muted">{period?.members_meeting_kpi ?? 0}/{period?.total_members ?? 0} capai ≥90%</p><p className="text-[10px] text-dark mt-1">{period?.total_counted_tasks ?? 0} task dihitung</p></div>;
+                      })}
+                    </div>
+                  )}
+                </Card>
+
                 {/* Global User Statistics Grid */}
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted mb-3">
