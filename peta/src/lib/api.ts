@@ -2738,6 +2738,7 @@ export type GrowthKpiUser = {
   email: string;
   is_active: boolean;
   counted_tasks: number;
+  in_progress_tasks: number;
   submitted_tasks: number;
   approved_tasks: number;
   rejected_tasks: number;
@@ -2761,6 +2762,7 @@ export type GrowthKpiSummary = {
   members_meeting_kpi: number;
   average_kpi_percentage: number;
   total_counted_tasks: number;
+  total_in_progress_tasks: number;
   total_approved_tasks: number;
   total_rejected_tasks: number;
   users: GrowthKpiUser[];

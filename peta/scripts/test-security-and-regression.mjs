@@ -562,13 +562,14 @@ assert.ok(rankingPageCode.includes('Rescan before ordering.'), 'Ranking UI must 
 
 												// 30. Verify monthly activity KPI contract
 console.log('30. Checking monthly activity KPI contract...');
-const kpiMigrationPath = path.join(rootDir, 'supabase', 'migrations', '20261201000000_growth_monthly_activity_kpi.sql');
+const kpiMigrationPath = path.join(rootDir, 'supabase', 'migrations', '20261201010000_growth_kpi_count_all_assignments.sql');
 const kpiSql = fs.readFileSync(kpiMigrationPath, 'utf8');
 assert.ok(kpiSql.includes('get_growth_kpi_summary'), 'Monthly KPI RPC must exist');
 assert.ok(kpiSql.includes("extract(isodow FROM days.day) BETWEEN 1 AND 5"), 'KPI target must count weekdays');
-assert.ok(kpiSql.includes("ta.status IN ('submitted', 'approved')"), 'Submitted and approved assignments must count');
-assert.ok(kpiSql.includes("ta.status = 'rejected'"), 'Rejected assignments must count');
-assert.ok(kpiSql.includes("NOT LIKE 'Auto-cancelled:%'"), 'Auto-cancelled claims must not count as activity');
+assert.ok(kpiSql.includes("ta.status IN ('in_progress', 'submitted', 'approved', 'rejected')"), 'All assignment statuses must count as activity');
+assert.ok(kpiSql.includes("count(*) FILTER (WHERE aa.status = 'in_progress')"), 'In-progress assignments must be reported');
+assert.ok(kpiSql.includes("aa.status = 'rejected'"), 'Rejected assignments must count');
+assert.ok(!kpiSql.includes("NOT LIKE 'Auto-cancelled:%'"), 'Activity KPI must not exclude auto-cancelled assignments');
 assert.ok(kpiSql.includes("'kpi_percentage'"), 'RPC must return KPI percentage');
 assert.ok(kpiSql.includes("'weekend_active_days'"), 'RPC must return weekend activity separately');
 const growthCode = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'admin', 'Growth.tsx'), 'utf8');

@@ -731,7 +731,7 @@ export function AdminGrowth() {
                     <div>
                       <h3 className="text-xs font-bold uppercase tracking-wider text-muted">KPI Aktivitas Bulanan</h3>
                       <p className="text-[11px] text-muted mt-1">
-                        1 task pada setiap hari kerja (Senin–Jumat). Task submitted, approved, dan rejected tetap dihitung. Weekend jadi bonus.
+                        1 task diambil pada setiap hari kerja (Senin–Jumat). Semua status—in progress, submitted, approved, dan rejected—dihitung sebagai keaktifan. Weekend jadi bonus.
                       </p>
                     </div>
                     <input
@@ -752,6 +752,7 @@ export function AdminGrowth() {
                         ['User aktif', `${kpiSummary.members_with_activity}`, 'text-blue-700'],
                         ['Task dihitung', `${kpiSummary.total_counted_tasks}`, 'text-dark'],
                         ['Approved', `${kpiSummary.total_approved_tasks}`, 'text-emerald-700'],
+                          ['In progress', `${kpiSummary.total_in_progress_tasks}`, 'text-blue-700'],
                         ['Rejected', `${kpiSummary.total_rejected_tasks}`, 'text-rose-700'],
                       ].map(([label, value, color]) => (
                         <div key={label} className="rounded-xl bg-light/70 border border-border p-3">
@@ -1156,12 +1157,12 @@ export function AdminGrowth() {
                     return [
                       u.full_name, u.email, u.whatsapp || '', u.acquisition_type,
                       u.activity_status, kpi?.kpi_percentage ?? '', kpi ? `${kpi.weekday_active_days}/${kpi.target_weekdays}` : '',
-                      kpi?.weekend_active_days ?? '', kpi?.counted_tasks ?? '', kpi?.approved_tasks ?? '',
-                      kpi?.rejected_tasks ?? '', u.total_reward, u.last_login_at || '', u.last_task_activity_at || '',
+                      kpi?.weekend_active_days ?? '', kpi?.counted_tasks ?? '', kpi?.in_progress_tasks ?? '',
+                      kpi?.approved_tasks ?? '', kpi?.rejected_tasks ?? '', u.total_reward, u.last_login_at || '', u.last_task_activity_at || '',
                     ];
                   });
                   exportToCsv('peta-users-activity.csv', [
-                    'Name', 'Email', 'WhatsApp', 'Acquisition', 'Activity Status', 'KPI %', 'Weekday Active Days', 'Weekend Active Days', 'Counted Tasks', 'Approved', 'Rejected', 'Total Reward', 'Last Login', 'Last Task Activity'
+                    'Name', 'Email', 'WhatsApp', 'Acquisition', 'Activity Status', 'KPI %', 'Weekday Active Days', 'Weekend Active Days', 'Counted Tasks', 'In Progress', 'Approved', 'Rejected', 'Total Reward', 'Last Login', 'Last Task Activity'
                   ], rows);
                 }}
                 className="text-xs"
@@ -1283,7 +1284,7 @@ export function AdminGrowth() {
                           <td className="py-3 px-4 text-center font-bold text-dark">
                             {kpiByUser.get(u.id)?.counted_tasks ?? 0}
                             <span className="text-[10px] text-muted block">
-                              ({kpiByUser.get(u.id)?.approved_tasks ?? 0} app / {kpiByUser.get(u.id)?.rejected_tasks ?? 0} rej)
+                              ({kpiByUser.get(u.id)?.in_progress_tasks ?? 0} progress / {kpiByUser.get(u.id)?.approved_tasks ?? 0} app / {kpiByUser.get(u.id)?.rejected_tasks ?? 0} rej)
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right font-extrabold text-primary money">
