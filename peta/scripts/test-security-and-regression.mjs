@@ -569,7 +569,14 @@ assert.ok(kpiSql.includes("extract(isodow FROM days.day) BETWEEN 1 AND 5"), 'KPI
 assert.ok(kpiSql.includes("ta.status IN ('in_progress', 'submitted', 'approved', 'rejected')"), 'All assignment statuses must count as activity');
 assert.ok(kpiSql.includes("count(*) FILTER (WHERE aa.status = 'in_progress')"), 'In-progress assignments must be reported');
 assert.ok(kpiSql.includes("aa.status = 'rejected'"), 'Rejected assignments must count');
-assert.ok(!kpiSql.includes("NOT LIKE 'Auto-cancelled:%'"), 'Activity KPI must not exclude auto-cancelled assignments');
+const autoCancelPatchPath = path.join(rootDir, 'supabase', 'migrations', '20261201030000_growth_kpi_exclude_auto_cancelled.sql');
+const autoCancelPatchSql = fs.readFileSync(autoCancelPatchPath, 'utf8');
+assert.ok(autoCancelPatchSql.includes("Auto-cancelled:%"), 'Auto-cancel exclusion patch must exist');
+assert.ok(autoCancelPatchSql.includes('get_growth_kpi_summary'), 'Monthly KPI auto-cancel patch must target the live function');
+assert.ok(autoCancelPatchSql.includes('get_growth_rolling_kpi_summary'), 'Rolling KPI auto-cancel patch must target the live function');
+const futureMemberPatchPath = path.join(rootDir, 'supabase', 'migrations', '20261201040000_growth_kpi_exclude_future_members.sql');
+const futureMemberPatchSql = fs.readFileSync(futureMemberPatchPath, 'utf8');
+assert.ok(futureMemberPatchSql.includes("u.created_at AT TIME ZONE 'Asia/Jakarta"), 'Historical KPI must exclude members registered after the selected month');
 assert.ok(kpiSql.includes("'kpi_percentage'"), 'RPC must return KPI percentage');
 assert.ok(kpiSql.includes("'weekend_active_days'"), 'RPC must return weekend activity separately');
 const growthCode = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'admin', 'Growth.tsx'), 'utf8');
