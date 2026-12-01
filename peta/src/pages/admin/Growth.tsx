@@ -76,9 +76,16 @@ export function AdminGrowth() {
   // Filters state
   const [dateRange, setDateRange] = useState<'all' | '7d' | '30d' | '90d'>('all');
   const [kpiPeriod, setKpiPeriod] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+    }).formatToParts(new Date());
+    const year = parts.find((part) => part.type === 'year')?.value || '2026';
+    const month = parts.find((part) => part.type === 'month')?.value || '01';
+    return `${year}-${month}`;
   });
+  const [activityKpiDays, setActivityKpiDays] = useState<7 | 14 | 30>(7);
   const [selectedCampaign, setSelectedCampaign] = useState<string>('all');
   const [selectedRecruiter, setSelectedRecruiter] = useState<string>('all');
   const [userSearch, setUserSearch] = useState('');
@@ -142,12 +149,12 @@ export function AdminGrowth() {
   }, [dateRange]);
 
   // Queries
-  const { data: kpiSummary, isLoading: kpiLoading, refetch: refetchKpi } = useQuery({
+  const { data: kpiSummary, isLoading: kpiLoading, isError: kpiError, refetch: refetchKpi } = useQuery({
     queryKey: ['growthKpiSummary', kpiPeriod],
     queryFn: () => getGrowthKpiSummary(kpiPeriod),
   });
 
-  const { data: rollingKpi, isLoading: rollingKpiLoading, refetch: refetchRollingKpi } = useQuery({
+  const { data: rollingKpi, isLoading: rollingKpiLoading, isError: rollingKpiError, refetch: refetchRollingKpi } = useQuery({
     queryKey: ['growthRollingKpi'],
     queryFn: getGrowthRollingKpiSummary,
   });
@@ -213,11 +220,11 @@ export function AdminGrowth() {
     enabled: !!selectedUserDetailId,
   });
 
-  const kpiByUser = useMemo(
-    () => new Map((kpiSummary?.users || []).map((user) => [user.user_id, user])),
-    [kpiSummary],
+  const activityKpiPeriod = rollingKpiByDays.get(activityKpiDays);
+  const activityKpiByUser = useMemo(
+    () => new Map((activityKpiPeriod?.users || []).map((user) => [user.user_id, user])),
+    [activityKpiPeriod],
   );
-
   // Mutations
   const createCampaignMutation = useMutation({
     mutationFn: () => createCampaign({
@@ -752,10 +759,15 @@ export function AdminGrowth() {
                       className="bg-light border border-border rounded-lg px-2.5 py-1.5 text-xs font-semibold text-dark outline-none"
                     />
                   </div>
-                  {kpiLoading || !kpiSummary ? (
+                  {kpiLoading ? (
                     <div className="text-xs text-muted py-4">Memuat KPI...</div>
-                  ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-7 gap-3">
+                  ) : kpiError ? (
+                    <div className="flex items-center justify-between gap-3 text-xs text-danger py-4">
+                      <span>Gagal memuat KPI bulanan.</span>
+                      <Button size="sm" variant="outline" onClick={() => refetchKpi()}>Coba lagi</Button>
+                    </div>
+                  ) : !kpiSummary ? null : (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
                       {[
                         ['Target weekday', `${kpiSummary.target_weekdays} hari`, 'text-dark'],
                         ['Rata-rata KPI', `${kpiSummary.average_kpi_percentage}%`, 'text-primary'],
@@ -783,9 +795,14 @@ export function AdminGrowth() {
                       Tolak ukur 90% dari hari kerja pada 7, 14, dan 30 hari terakhir. Semua task yang diambil dihitung; weekend bonus.
                     </p>
                   </div>
-                  {rollingKpiLoading || !rollingKpi ? (
+                  {rollingKpiLoading ? (
                     <div className="text-xs text-muted py-4">Memuat KPI rolling...</div>
-                  ) : (
+                  ) : rollingKpiError ? (
+                    <div className="flex items-center justify-between gap-3 text-xs text-danger py-4">
+                      <span>Gagal memuat KPI rolling.</span>
+                      <Button size="sm" variant="outline" onClick={() => refetchRollingKpi()}>Coba lagi</Button>
+                    </div>
+                  ) : !rollingKpi ? null : (
                     <div className="space-y-4">
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         {[7, 14, 30].map((days) => {
@@ -1216,16 +1233,26 @@ export function AdminGrowth() {
               <div>
                         <h3 className="text-sm font-extrabold text-dark">Global User Activity Monitoring</h3>
                         <p className="text-xs text-muted">
-                          Memantau seluruh pengguna PeTa. KPI {kpiPeriod}: 1 task/hari kerja, target minimal 90%; weekend dihitung sebagai bonus.
+                          Memantau seluruh pengguna PeTa. KPI rolling {activityKpiDays} hari: target minimal 90% hari kerja; weekend dihitung sebagai bonus.
                         </p>
               </div>
 
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
+              <div className="flex items-center gap-2">
+                <select
+                  value={activityKpiDays}
+                  onChange={(e) => setActivityKpiDays(Number(e.target.value) as 7 | 14 | 30)}
+                  className="bg-light border border-border rounded-lg px-2.5 py-1.5 text-xs font-semibold text-dark outline-none"
+                >
+                  <option value={7}>Rolling 7 hari</option>
+                  <option value={14}>Rolling 14 hari</option>
+                  <option value={30}>Rolling 30 hari</option>
+                </select>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
                   const rows = (userMonitoring?.users || []).map((u) => {
-                    const kpi = kpiByUser.get(u.id);
+                    const kpi = activityKpiByUser.get(u.id);
                     return [
                       u.full_name, u.email, u.whatsapp || '', u.acquisition_type,
                       u.activity_status, kpi?.kpi_percentage ?? '', kpi ? `${kpi.weekday_active_days}/${kpi.target_weekdays}` : '',
@@ -1234,13 +1261,14 @@ export function AdminGrowth() {
                     ];
                   });
                   exportToCsv('peta-users-activity.csv', [
-                    'Name', 'Email', 'WhatsApp', 'Acquisition', 'Activity Status', 'KPI %', 'Weekday Active Days', 'Weekend Active Days', 'Counted Tasks', 'In Progress', 'Approved', 'Rejected', 'Total Reward', 'Last Login', 'Last Task Activity'
+                    'Name', 'Email', 'WhatsApp', 'Acquisition', `Rolling ${activityKpiDays}d KPI %`, 'Weekday Active Days', 'Weekend Active Days', 'Counted Tasks', 'In Progress', 'Approved', 'Rejected', 'Total Reward', 'Last Login', 'Last Task Activity'
                   ], rows);
                 }}
                 className="text-xs"
               >
                 <Download size={13} className="mr-1.5" /> Export User CSV
               </Button>
+              </div>
             </div>
 
             {/* Filter Bar */}
@@ -1302,9 +1330,8 @@ export function AdminGrowth() {
                         <th className="py-3 px-4">Nama</th>
                         <th className="py-3 px-4">Akuisisi</th>
                         <th className="py-3 px-4">Login Terakhir</th>
-                        <th className="py-3 px-4 text-center">KPI {kpiPeriod}</th>
-                        <th className="py-3 px-4 text-center">Task 7 Hari Terakhir</th>
-                        <th className="py-3 px-4 text-center">Task Dihitung (Bulan)</th>
+                        <th className="py-3 px-4 text-center">KPI Rolling {activityKpiDays} Hari</th>
+                        <th className="py-3 px-4 text-center">Task Dihitung ({activityKpiDays} Hari)</th>
                         <th className="py-3 px-4 text-right">Total Reward</th>
                         <th className="py-3 px-4 text-center">Status</th>
                         <th className="py-3 px-4 text-right">Detail</th>
@@ -1334,7 +1361,7 @@ export function AdminGrowth() {
                           </td>
                           <td className="py-3 px-4 text-center">
                             {(() => {
-                              const kpi = kpiByUser.get(u.id);
+                              const kpi = activityKpiByUser.get(u.id);
                               if (!kpi) return <span className="text-muted">-</span>;
                               return (
                                 <div>
@@ -1354,9 +1381,9 @@ export function AdminGrowth() {
                             })()}
                           </td>
                           <td className="py-3 px-4 text-center font-bold text-dark">
-                            {kpiByUser.get(u.id)?.counted_tasks ?? 0}
+                            {activityKpiByUser.get(u.id)?.counted_tasks ?? 0}
                             <span className="text-[10px] text-muted block">
-                              ({kpiByUser.get(u.id)?.in_progress_tasks ?? 0} progress / {kpiByUser.get(u.id)?.approved_tasks ?? 0} app / {kpiByUser.get(u.id)?.rejected_tasks ?? 0} rej)
+                              ({activityKpiByUser.get(u.id)?.in_progress_tasks ?? 0} progress / {activityKpiByUser.get(u.id)?.approved_tasks ?? 0} app / {activityKpiByUser.get(u.id)?.rejected_tasks ?? 0} rej)
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right font-extrabold text-primary money">
