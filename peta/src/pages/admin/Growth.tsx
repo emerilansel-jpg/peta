@@ -842,7 +842,7 @@ export function AdminGrowth() {
                                 <td className="py-2 pr-3"><b className="text-dark">{user.full_name}</b><span className="block text-[10px] text-muted">{user.email}</span></td>
                                 {[7, 14, 30].map((days) => {
                                   const row = rollingKpiByDays.get(days)?.users.find((item) => item.user_id === user.user_id);
-                                  return <td key={days} className={`py-2 px-3 text-center font-black ${row?.meets_kpi ? 'text-emerald-700' : 'text-rose-700'}`}>{row ? `${row.kpi_percentage}%` : '-' }<span className="block text-[10px] font-normal text-muted">{row ? `${row.weekday_active_days}/${row.target_weekdays} hari` : ''}</span></td>;
+                                  return <td key={days} className={`py-2 px-3 text-center font-black ${row?.meets_kpi ? 'text-emerald-700' : 'text-rose-700'}`}>{row ? `${row.kpi_percentage}%` : '-' }<span className="block text-[10px] font-normal text-muted">{row ? `${row.counted_tasks}/${row.target_weekdays} task` : ''}</span></td>;
                                 })}
                               </tr>
                             ))}
@@ -1261,7 +1261,7 @@ export function AdminGrowth() {
                     ];
                   });
                   exportToCsv('peta-users-activity.csv', [
-                    'Name', 'Email', 'WhatsApp', 'Acquisition', `Rolling ${activityKpiDays}d KPI %`, 'Weekday Active Days', 'Weekend Active Days', 'Counted Tasks', 'In Progress', 'Approved', 'Rejected', 'Total Reward', 'Last Login', 'Last Task Activity'
+                    'Name', 'Email', 'WhatsApp', 'Acquisition', 'Activity Status', `Rolling ${activityKpiDays}d KPI %`, 'Weekday Active Days', 'Weekend Active Days', 'Counted Tasks', 'In Progress', 'Approved', 'Rejected', 'Total Reward', 'Last Login', 'Last Task Activity'
                   ], rows);
                 }}
                 className="text-xs"
@@ -1369,7 +1369,7 @@ export function AdminGrowth() {
                                     {kpi.kpi_percentage}%
                                   </span>
                                   <span className="block text-[10px] text-muted">
-                                    {kpi.weekday_active_days}/{kpi.target_weekdays} hari
+                                    {kpi.counted_tasks}/{kpi.target_weekdays} task
                                   </span>
                                   {kpi.weekend_active_days > 0 && (
                                     <span className="block text-[10px] text-blue-700">
@@ -1381,10 +1381,12 @@ export function AdminGrowth() {
                             })()}
                           </td>
                           <td className="py-3 px-4 text-center font-bold text-dark">
-                            {activityKpiByUser.get(u.id)?.counted_tasks ?? 0}
-                            <span className="text-[10px] text-muted block">
-                              ({activityKpiByUser.get(u.id)?.in_progress_tasks ?? 0} progress / {activityKpiByUser.get(u.id)?.approved_tasks ?? 0} app / {activityKpiByUser.get(u.id)?.rejected_tasks ?? 0} rej)
-                            </span>
+                            {rollingKpiError ? '-' : activityKpiByUser.get(u.id)?.counted_tasks ?? '-'}
+                            {!rollingKpiError && activityKpiByUser.get(u.id) && (
+                              <span className="text-[10px] text-muted block">
+                                ({activityKpiByUser.get(u.id)?.in_progress_tasks ?? 0} progress / {activityKpiByUser.get(u.id)?.approved_tasks ?? 0} app / {activityKpiByUser.get(u.id)?.rejected_tasks ?? 0} rej)
+                              </span>
+                            )}
                           </td>
                           <td className="py-3 px-4 text-right font-extrabold text-primary money">
                             Rp{u.total_reward.toLocaleString('id-ID')}
