@@ -1639,6 +1639,10 @@ export function AdminGrowth() {
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                                   Sudah Diproses
                                 </span>
+                              ) : d.status === 'skipped_task_was_available' ? (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                  Tidak Layak — Task Tersedia
+                                </span>
                               ) : d.top_up_amount > 0 ? (
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                                   ✓ Top-Up {guaranteeResult.dry_run ? 'Layak' : 'Berhasil'}
