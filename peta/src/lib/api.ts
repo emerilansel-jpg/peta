@@ -2732,6 +2732,40 @@ export type UserActivityMonitoringRow = {
   total_reward: number;
 };
 
+export type GrowthKpiUser = {
+  user_id: string;
+  full_name: string;
+  email: string;
+  is_active: boolean;
+  counted_tasks: number;
+  submitted_tasks: number;
+  approved_tasks: number;
+  rejected_tasks: number;
+  active_days: number;
+  weekday_active_days: number;
+  weekend_active_days: number;
+  weekend_tasks: number;
+  target_weekdays: number;
+  kpi_percentage: number;
+  meets_kpi: boolean;
+};
+
+export type GrowthKpiSummary = {
+  period: string;
+  period_start: string;
+  period_end: string;
+  target_weekdays: number;
+  kpi_target_percentage: number;
+  total_members: number;
+  members_with_activity: number;
+  members_meeting_kpi: number;
+  average_kpi_percentage: number;
+  total_counted_tasks: number;
+  total_approved_tasks: number;
+  total_rejected_tasks: number;
+  users: GrowthKpiUser[];
+};
+
 export type RecruiterPerformanceRow = {
   recruiter_id: string;
   recruiter_name: string;
@@ -2811,6 +2845,14 @@ export type FollowupRow = {
   invitation?: { full_name: string; phone: string | null; invitation_code: string } | null;
   assignee?: { full_name: string } | null;
 };
+
+export async function getGrowthKpiSummary(period?: string): Promise<GrowthKpiSummary> {
+  const { data, error } = await supabase.rpc('get_growth_kpi_summary', {
+    p_period: period || null,
+  });
+  if (error) throw new Error(error.message || 'Gagal memuat KPI aktivitas bulanan.');
+  return data as GrowthKpiSummary;
+}
 
 export async function getGrowthOverview(filters?: {
   startDate?: string;
