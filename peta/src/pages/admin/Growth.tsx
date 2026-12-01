@@ -839,7 +839,11 @@ export function AdminGrowth() {
                           <tbody className="divide-y divide-border">
                             {Array.from(new Map((rollingKpi.periods || []).flatMap((period) => period.users.map((user) => [user.user_id, user]) )).values()).map((user) => (
                               <tr key={user.user_id}>
-                                <td className="py-2 pr-3"><b className="text-dark">{user.full_name}</b><span className="block text-[10px] text-muted">{user.email}</span></td>
+                                <td className="py-2 pr-3">
+                                  <b className="text-dark">{user.full_name}</b>
+                                  <span className="block text-[10px] text-muted">{user.email}</span>
+                                  <span className="text-[9px] uppercase font-bold text-slate-500">{user.acquisition_type || 'legacy'}</span>
+                                </td>
                                 {[7, 14, 30].map((days) => {
                                   const row = rollingKpiByDays.get(days)?.users.find((item) => item.user_id === user.user_id);
                                   return <td key={days} className={`py-2 px-3 text-center font-black ${row?.meets_kpi ? 'text-emerald-700' : 'text-rose-700'}`}>{row ? `${row.kpi_percentage}%` : '-' }<span className="block text-[10px] font-normal text-muted">{row ? `${row.counted_tasks}/${row.target_weekdays} task` : ''}</span></td>;

@@ -2736,6 +2736,7 @@ export type GrowthKpiUser = {
   user_id: string;
   full_name: string;
   email: string;
+  acquisition_type?: 'legacy' | 'invitation' | 'organic' | null;
   is_active: boolean;
   counted_tasks: number;
   in_progress_tasks: number;
