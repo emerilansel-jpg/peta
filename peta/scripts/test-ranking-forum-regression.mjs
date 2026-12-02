@@ -21,6 +21,10 @@ const idBersosialUrl = 'https://www.bersosial.com/threads/review-jasa-seo-terper
 const idAdsIdUrl = 'https://ads.id/forums/index.php?threads/jasa-seo-indonesia.777/';
 const idDiskusiUrl = 'https://www.diskusiwebhosting.com/threads/tanya-jasa-seo.456/';
 const idDiscourseUrl = 'https://komunitas.example.id/t/diskusi-seo-lokal/42';
+const enQuoraForumUrl1 = 'https://www.quora.com/Which-are-the-best-forums-for-SEO';
+const enQuoraForumUrl2 = 'https://www.quora.com/What-are-the-best-forums-to-help-my-websites-SEO';
+const enQuoraForumUrl3 = 'https://www.quora.com/What-are-some-of-the-best-SEO-forums';
+const enHtmlBodyForumUrl = 'https://forum.example.com/topic/12345';
 const nonForumLeadsIdUrl = 'https://leads.id/pricing';
 const kaskusProductUrl = 'https://www.kaskus.co.id/product/12345/jasa-seo';
 const gotoUrl = 'https://google.com/goto?url=encoded-destination';
@@ -34,6 +38,9 @@ const idForumUrls = [
   idDiskusiUrl,
   idDiscourseUrl,
 ];
+
+const idThreadHtml = '<html><html lang="id"><body><p>Diskusi ini membahas cara memilih jasa seo yang bagus untuk bisnis online di Indonesia agar hasil pencarian Google lebih baik dan aman jangka panjang tanpa melanggar pedoman.</p></body></html>';
+const enThreadHtml = '<html lang="en"><body><p>Which are the best forums for SEO and how should you evaluate them for your website? Here is a detailed breakdown of the best English communities where you can ask questions and share your thoughts with other marketers.</p></body></html>';
 
 vm.runInNewContext(code, {
   Request,
@@ -109,9 +116,16 @@ vm.runInNewContext(code, {
               { type: 'organic', title: 'Jasa SEO Indonesia - Ads.id', url: idAdsIdUrl, rank_group: 4 },
               { type: 'organic', title: 'Tanya Jasa SEO - DWH', url: idDiskusiUrl, rank_group: 5 },
               { type: 'organic', title: 'Diskusi SEO Lokal', url: idDiscourseUrl, rank_group: 6 },
-              { type: 'organic', title: 'Leads Pricing (not ads.id)', url: nonForumLeadsIdUrl, rank_group: 7 },
-              { type: 'organic', title: 'Kaskus FJB Product (not thread)', url: kaskusProductUrl, rank_group: 8 },
+              { type: 'organic', title: 'Which are the best forums for SEO?', url: enQuoraForumUrl1, rank_group: 7 },
+              { type: 'organic', title: 'What are the best forums to help my websites SEO?', url: enQuoraForumUrl2, rank_group: 8 },
+              { type: 'organic', title: 'What are some of the best SEO forums?', url: enQuoraForumUrl3, rank_group: 9 },
+              { type: 'organic', title: 'SEO Forum 2026', url: enHtmlBodyForumUrl, rank_group: 10 },
             ]
+          : dataForSeoMode === 'id_non_forum'
+            ? [
+                { type: 'organic', title: 'Leads Pricing (not ads.id)', url: nonForumLeadsIdUrl, rank_group: 1 },
+                { type: 'organic', title: 'Kaskus FJB Product (not thread)', url: kaskusProductUrl, rank_group: 2 },
+              ]
           : dataForSeoMode === 'mixed'
             ? [{ type: 'organic', title: 'Wrapper', url: gotoUrl, rank_group: 1 }, { type: 'organic', title: 'Direct thread', url: directForumUrl, rank_group: 2 }]
             : dataForSeoMode === 'wrapper'
@@ -134,7 +148,12 @@ vm.runInNewContext(code, {
       return response({ closed: false, archived: false, deleted_at: null });
     }
 
-    if (url === directForumUrl || idForumUrls.includes(url) || url === nonForumLeadsIdUrl || url === kaskusProductUrl) {
+    if (url === directForumUrl) return new Response('<html><body>Open discussion thread with enough context.</body></html>', { status: 200 });
+    if (idForumUrls.includes(url)) return new Response(idThreadHtml, { status: 200 });
+    if (url === enHtmlBodyForumUrl || url === enQuoraForumUrl1 || url === enQuoraForumUrl2 || url === enQuoraForumUrl3) {
+      return new Response(enThreadHtml, { status: 200 });
+    }
+    if (url === nonForumLeadsIdUrl || url === kaskusProductUrl) {
       return new Response('<html><body>Open discussion thread with enough context.</body></html>', { status: 200 });
     }
     throw new Error(`Unexpected network boundary: ${url}`);
@@ -221,8 +240,20 @@ assert.equal(serpPayload.se_domain, 'google.co.id', 'Indonesian SERP scan must u
 for (const expectedUrl of idForumUrls) {
   assert.ok(idSerp.serp_results.some((r) => r.url === expectedUrl && r.eligible), `Expected Indonesian forum URL to be eligible: ${expectedUrl}`);
 }
-assert.ok(!idSerp.serp_results.some((r) => r.url === nonForumLeadsIdUrl && r.eligible), 'Non-forum domain leads.id must NOT falsely match ads.id');
-assert.ok(!idSerp.serp_results.some((r) => r.url === kaskusProductUrl && r.eligible), 'Kaskus FJB product listing must NOT be treated as a forum thread');
+for (const enUrl of [enQuoraForumUrl1, enQuoraForumUrl2, enQuoraForumUrl3, enHtmlBodyForumUrl]) {
+  assert.ok(!idSerp.serp_results.some((r) => r.url === enUrl && r.eligible), `English forum URL must be excluded when language is Indonesian: ${enUrl}`);
+}
+
+dataForSeoMode = 'id_non_forum';
+const idNonForum = await run({ keyword: 'jasa seo', language: 'id' });
+assert.ok(!idNonForum.serp_results.some((r) => r.url === nonForumLeadsIdUrl && r.eligible), 'Non-forum domain leads.id must NOT falsely match ads.id');
+assert.ok(!idNonForum.serp_results.some((r) => r.url === kaskusProductUrl && r.eligible), 'Kaskus FJB product listing must NOT be treated as a forum thread');
+
+// Localized Quora URL (id.quora.com) must be excluded when user searches in English
+dataForSeoMode = 'id_forums';
+const enSearchOnIdSerp = await run({ keyword: 'seo forum', language: 'en' });
+assert.ok(!enSearchOnIdSerp.serp_results.some((r) => r.url === idQuoraUrl && r.eligible), 'id.quora.com must be excluded when language is English');
+assert.ok(enSearchOnIdSerp.serp_results.some((r) => r.url === enQuoraForumUrl1 && r.eligible), 'English Quora must remain eligible when language is English');
 
 // Google CSE & SerpAPI fallbacks must forward hl/gl/lr for selected language
 dataForSeoMode = 'error';

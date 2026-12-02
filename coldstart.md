@@ -1886,8 +1886,9 @@ Code fixed and build verified. Frontend deploy pending (needs Cloudflare API tok
 - **Verification:**
   - `npm test`, `eslint` on `RankingForumPage.tsx` & `rankingLanguages.ts`, and `npm run build` (`dist` + `dist-straight`) PASSED.
   - Deployed `rank-forum-pages` & `generate-forum-comment` to Supabase staging (`duxzxizedtvnopfihllz`) and production (`yorlsgzsawchpeeazcvi`).
-  - Deployed `dist-straight` to Cloudflare Pages `straight` (`https://www.straight.ltd`).
-  - Verified live via Playwright on `https://www.straight.ltd/ranking-forum` (`jasa seo`, `Indonesian (ID)`): DataForSEO returned 100 Indonesian keywords (`jasa seo` 4400/mo, etc.), streaming results appeared at ~58s, and 7 live Indonesian discussion pages (`id.quora.com`, `seputarseo.quora.com`, Facebook group post) surfaced with zero console errors and zero mobile overflow (`390px`).
+  - Deployed `dist-straight` to Cloudflare Pages `straight` (`https://www.straight.ltd`, `https://36f3a84e.straight-4dv.pages.dev`, bundle `assets/main-CE_6dbLv.js`).
+  - Follow-up fix applied & deployed: added strict SERP/HTML language validation (`checkSerpLanguageEligibility`, `checkHtmlLanguageMatches`) so English Quora (`www.quora.com` / `"Which are the best forums for SEO?"`) and foreign-language threads are excluded when searching Indonesian (`id`) or other target languages; added `resolve_goto_urls: false` retry with server-side redirect resolution when DataForSEO throttles; replaced bare `${b} forum` probe with Indonesian-anchored discussion probes (`tanya ${b}`, `${b} quora indonesia`, `${b} diskusi`, `${b} kaskus`, `review ${b}`, `pengalaman ${b}`).
+  - Verified live via Playwright on `https://www.straight.ltd/ranking-forum` (`Jasa SEO`, `Indonesian (ID)`): 100 Indonesian keywords, zero English Quora leaks, only live Indonesian Quora threads (`tanya Jasa SEO`, `pengalaman Jasa SEO`) displayed, zero console errors.
 - **Next step:** none
 - **Inspector:** PASSED
 - **Backup location:** `./backups/2026-12-02_181700_ranking-forum-language/`

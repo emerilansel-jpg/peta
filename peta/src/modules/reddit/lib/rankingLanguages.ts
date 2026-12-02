@@ -266,7 +266,17 @@ const TEMPLATE_PACKS: Record<string, TemplatePack> = {
     ],
     prefixes: ['rekomendasi', 'review', 'pengalaman', 'harga', 'pilihan', 'layanan'],
     suffixes: ['terbaik', 'terpercaya', 'murah', 'untuk umkm', 'untuk bisnis', 'indonesia'],
-    forums: (b) => [`${b} quora`, `${b} diskusi`, `${b} forum`, `${b} kaskus`, `${b} bersosial`, `${b} ads.id`, `tanya ${b}`],
+    forums: (b) => [
+      `tanya ${b}`,
+      `${b} quora indonesia`,
+      `${b} diskusi`,
+      `${b} kaskus`,
+      `review ${b}`,
+      `pengalaman ${b}`,
+      `${b} bersosial`,
+      `${b} ads.id`,
+      `forum indonesia ${b}`,
+    ],
   },
   ms: {
     questions: (b) => [`cadangan ${b}`, `pengalaman ${b}`, `ulasan ${b}`, `harga ${b}`, `${b} terbaik`, `${b} murah`, `cara pilih ${b}`],
@@ -440,10 +450,11 @@ export function selectKeywordsToScan(
   const fallbackIdeas = byVolume.filter((idea) => idea.volume <= 0);
   const probes = buildLocalizedForumProbes(seedText, language);
 
-  // Keep real high-volume keywords dominant, while ensuring at least a few
-  // localized discussion probes are scanned if live keyword data had none.
-  const missingDiscussionProbes = realForumIntent.length < 4
-    ? probes.slice(0, 4 - realForumIntent.length)
+  // Keep real high-volume keywords dominant, while ensuring localized
+  // discussion probes are scanned when live keyword data lacks forum intent.
+  const minDiscussionProbes = normalizeRankingLanguage(language) === 'en' ? 4 : 6;
+  const missingDiscussionProbes = realForumIntent.length < minDiscussionProbes
+    ? probes.slice(0, minDiscussionProbes - realForumIntent.length)
     : [];
   const reservedProbeSlots = missingDiscussionProbes.length;
   const realSlots = Math.max(0, limit - 1 - reservedProbeSlots);

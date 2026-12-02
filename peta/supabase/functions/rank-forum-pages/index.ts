@@ -18,6 +18,7 @@ type SerpResult = {
 type GoogleSearchItem = {
   title?: string;
   link?: string;
+  snippet?: string;
 };
 
 type GoogleSearchResponse = {
@@ -39,6 +40,7 @@ type GoogleSearchResponse = {
 type SerpApiOrganicResult = {
   title?: string;
   link?: string;
+  snippet?: string;
   position?: number;
 };
 
@@ -51,6 +53,7 @@ type DataForSeoSerpItem = {
   type?: string;
   title?: string;
   url?: string;
+  description?: string;
   rank_group?: number;
 };
 
@@ -445,7 +448,244 @@ function isForumUrl(url: string) {
   return false;
 }
 
-async function filterLiveForumResults(results: SerpResult[]): Promise<SerpResult[]> {
+const QUORA_LOCALIZED_SUBDOMAINS = new Set([
+  'id', 'es', 'pt', 'fr', 'de', 'it', 'nl', 'jp', 'hi', 'ar',
+  'bn', 'ta', 'te', 'mr', 'kn', 'ml', 'gu', 'pa', 'fi', 'sv', 'no', 'da', 'pl', 'he',
+]);
+const QUORA_LANGUAGES_WITH_EDITION = new Set(['id', 'es', 'pt', 'fr', 'de', 'it', 'nl', 'ja', 'ar']);
+const ENGLISH_FIRST_FORUM_HOSTS = [
+  'blackhatworld.com',
+  'warriorforum.com',
+  'news.ycombinator.com',
+  'indiehackers.com',
+  'producthunt.com',
+  'community.hubspot.com',
+  'stackexchange.com',
+  'stackoverflow.com',
+];
+
+const LANG_STOPWORDS: Record<string, Set<string>> = {
+  en: new Set([
+    'the', 'is', 'are', 'was', 'were', 'which', 'what', 'who', 'whom', 'whose',
+    'when', 'where', 'why', 'how', 'with', 'for', 'from', 'that', 'this', 'these',
+    'those', 'would', 'could', 'should', 'have', 'has', 'had', 'can', 'will',
+    'my', 'your', 'our', 'their', 'some', 'any', 'best', 'help', 'about', 'into',
+    'between', 'do', 'does', 'did',
+  ]),
+  id: new Set([
+    'yang', 'dan', 'di', 'ke', 'dari', 'untuk', 'dengan', 'pada', 'adalah', 'ini',
+    'itu', 'tidak', 'gak', 'nggak', 'bisa', 'dapat', 'atau', 'apa', 'bagaimana',
+    'gimana', 'mengapa', 'kenapa', 'dimana', 'siapa', 'cara', 'rekomendasi',
+    'pengalaman', 'terbaik', 'murah', 'harga', 'biaya', 'jasa', 'saya', 'aku',
+    'gue', 'kamu', 'anda', 'kita', 'kami', 'kalau', 'kalo', 'jika', 'agar',
+    'supaya', 'sudah', 'udah', 'belum', 'akan', 'mau', 'ingin', 'lebih', 'sangat',
+    'banget', 'banyak', 'juga', 'sebagai', 'tentang', 'dalam', 'karena', 'soalnya',
+    'apakah', 'buat', 'pakai', 'pake', 'saran', 'tanya', 'diskusi', 'terpercaya',
+    'bagus', 'mantap', 'hasil', 'bisnis', 'toko', 'jual', 'beli', 'mana', 'saja',
+    'aja', 'sih', 'dong', 'nih', 'ya', 'gan', 'agan', 'om', 'min', 'saat',
+  ]),
+  ms: new Set([
+    'yang', 'dan', 'di', 'ke', 'dari', 'untuk', 'dengan', 'pada', 'adalah', 'ini',
+    'itu', 'tidak', 'tak', 'boleh', 'dapat', 'atau', 'apa', 'bagaimana', 'macam',
+    'mana', 'kenapa', 'siapa', 'cara', 'cadangan', 'pengalaman', 'terbaik', 'murah',
+    'harga', 'kos', 'servis', 'saya', 'anda', 'kita', 'kami', 'kalau', 'jika',
+    'sudah', 'belum', 'akan', 'mahu', 'hendak', 'lebih', 'sangat', 'banyak', 'juga',
+    'mengenai', 'dalam', 'kerana', 'perkhidmatan', 'perniagaan', 'malaysia',
+  ]),
+  es: new Set([
+    'que', 'de', 'el', 'la', 'los', 'las', 'en', 'y', 'para', 'con', 'por', 'como',
+    'cual', 'cuales', 'es', 'son', 'mejor', 'mejores', 'opiniones', 'precio',
+    'precios', 'recomendacion', 'recomendaciones', 'experiencia', 'experiencias',
+    'empresa', 'empresas', 'foro', 'foros', 'ayuda', 'sobre', 'sin', 'pero', 'mas',
+    'muy', 'tu', 'su', 'mi', 'cual', 'donde', 'cuando',
+  ]),
+  pt: new Set([
+    'que', 'de', 'o', 'a', 'os', 'as', 'em', 'e', 'para', 'com', 'por', 'como',
+    'qual', 'quais', 'sao', 'melhor', 'melhores', 'opiniao', 'opinioes', 'preco',
+    'precos', 'recomendacao', 'recomendacoes', 'experiencia', 'empresa', 'empresas',
+    'forum', 'ajuda', 'sobre', 'sem', 'mas', 'muito', 'seu', 'sua', 'meu', 'minha',
+    'voce', 'vale', 'pena',
+  ]),
+  fr: new Set([
+    'le', 'la', 'les', 'de', 'des', 'du', 'et', 'en', 'pour', 'avec', 'par', 'dans',
+    'sur', 'est', 'sont', 'quel', 'quelle', 'quels', 'quelles', 'comment', 'pourquoi',
+    'meilleur', 'meilleure', 'meilleurs', 'avis', 'tarif', 'tarifs', 'prix',
+    'entreprise', 'entreprises', 'forum', 'aide', 'sans', 'mais', 'tres', 'mon', 'votre',
+  ]),
+  de: new Set([
+    'der', 'die', 'das', 'und', 'in', 'zu', 'den', 'von', 'mit', 'ist', 'sind',
+    'war', 'wie', 'was', 'welche', 'welcher', 'welches', 'warum', 'fuer', 'für',
+    'auf', 'bei', 'nach', 'ueber', 'über', 'erfahrungen', 'bewertungen', 'bewertung',
+    'preise', 'preis', 'empfehlung', 'vergleich', 'unternehmen', 'frage', 'fragen',
+    'hilfe', 'beste', 'guenstig', 'günstig',
+  ]),
+  it: new Set([
+    'che', 'di', 'il', 'la', 'i', 'gli', 'le', 'un', 'una', 'per', 'con', 'su',
+    'come', 'quale', 'quali', 'perche', 'perché', 'migliore', 'migliori', 'opinioni',
+    'recensioni', 'prezzi', 'prezzo', 'aziende', 'azienda', 'confronto', 'consiglio',
+    'consigli', 'aiuto',
+  ]),
+  nl: new Set([
+    'de', 'het', 'een', 'en', 'van', 'in', 'voor', 'met', 'op', 'is', 'zijn', 'wat',
+    'welke', 'hoe', 'waarom', 'beste', 'ervaringen', 'kosten', 'prijs', 'prijzen',
+    'advies', 'bedrijven', 'bedrijf', 'vergelijken', 'hulp',
+  ]),
+  vi: new Set([
+    'của', 'và', 'là', 'cho', 'với', 'trong', 'có', 'không', 'được', 'các', 'những',
+    'này', 'đó', 'như', 'thế', 'nào', 'tại', 'sao', 'đánh', 'giá', 'kinh', 'nghiệm',
+    'tốt', 'nhất', 'uy', 'tín', 'dịch', 'vụ', 'diễn', 'đàn',
+  ]),
+  tr: new Set([
+    've', 'bir', 'için', 'ile', 'bu', 'ne', 'nasıl', 'neden', 'hangi', 'en', 'iyi',
+    'tavsiye', 'yorumları', 'yorum', 'fiyatları', 'fiyat', 'hakkında', 'yardım', 'forum',
+  ]),
+  pl: new Set([
+    'i', 'w', 'na', 'z', 'do', 'nie', 'to', 'jest', 'są', 'jak', 'co', 'jaki',
+    'jaka', 'jakie', 'dlaczego', 'dla', 'czy', 'najlepsze', 'opinie', 'cena',
+    'ceny', 'forum', 'polecane', 'firm',
+  ]),
+};
+
+const SCRIPT_PATTERNS: Record<string, RegExp> = {
+  ja: /[\u3040-\u30ff\u4e00-\u9faf]/,
+  ko: /[\uac00-\ud7af]/,
+  th: /[\u0e00-\u0e7f]/,
+  ar: /[\u0600-\u06ff]/,
+};
+const NON_LATIN_ANY_RE = /[\u3040-\u30ff\uac00-\ud7af\u0e00-\u0e7f\u0600-\u06ff]/;
+
+function tokenizeWords(input: string): string[] {
+  return input
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+function countStopwordHits(words: string[], lang: string): number {
+  const set = LANG_STOPWORDS[lang];
+  if (!set) return 0;
+  let hits = 0;
+  for (const w of words) {
+    if (set.has(w)) hits += 1;
+  }
+  return hits;
+}
+
+function urlSlugText(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).pathname).replace(/[-_/]+/g, ' ');
+  } catch {
+    return '';
+  }
+}
+
+function checkSerpLanguageEligibility(
+  url: string,
+  title: string,
+  snippet: string,
+  market: SearchMarket,
+): { ok: boolean; reason?: string } {
+  let host = '';
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return { ok: false, reason: 'Invalid URL.' };
+  }
+  const bareHost = host.replace(/^www\./, '');
+  const sample = `${title} ${snippet} ${urlSlugText(url)}`.trim();
+
+  // 1. Quora subdomain check
+  const quoraSubMatch = host.match(/^([a-z]{2})\.quora\.com$/);
+  if (quoraSubMatch) {
+    const subCode = quoraSubMatch[1] === 'jp' ? 'ja' : quoraSubMatch[1];
+    if (QUORA_LOCALIZED_SUBDOMAINS.has(quoraSubMatch[1]) && subCode !== market.code) {
+      return { ok: false, reason: `Excluded: Quora thread (${quoraSubMatch[1]}.quora.com) is not in ${market.languageName}.` };
+    }
+  }
+
+  // 2. Script-based languages vs Latin-script languages
+  const targetScript = SCRIPT_PATTERNS[market.code];
+  if (targetScript) {
+    if (!targetScript.test(`${title} ${snippet}`)) {
+      return { ok: false, reason: `Excluded: result text is not in ${market.languageName}.` };
+    }
+    return { ok: true };
+  }
+  if (NON_LATIN_ANY_RE.test(title)) {
+    return { ok: false, reason: `Excluded: result script does not match ${market.languageName}.` };
+  }
+
+  const words = tokenizeWords(sample);
+  const enHits = countStopwordHits(words, 'en');
+
+  if (market.code === 'en') {
+    for (const [lang, set] of Object.entries(LANG_STOPWORDS)) {
+      if (lang === 'en') continue;
+      let foreignHits = 0;
+      for (const w of words) if (set.has(w)) foreignHits += 1;
+      if (foreignHits >= 2 && enHits === 0) {
+        return { ok: false, reason: 'Excluded: result appears to be in a non-English language.' };
+      }
+    }
+    return { ok: true };
+  }
+
+  const targetHits = countStopwordHits(words, market.code);
+  const isBareMainQuora = host === 'www.quora.com' || host === 'quora.com';
+  if (isBareMainQuora && QUORA_LANGUAGES_WITH_EDITION.has(market.code) && !(targetHits >= 2 && enHits === 0)) {
+    return { ok: false, reason: `Excluded: main English Quora thread is not in ${market.languageName}.` };
+  }
+
+  if (enHits >= 2 && targetHits === 0) {
+    return { ok: false, reason: `Excluded: result appears to be English rather than ${market.languageName}.` };
+  }
+  if (enHits >= 3 && enHits > targetHits * 2) {
+    return { ok: false, reason: `Excluded: result appears to be English rather than ${market.languageName}.` };
+  }
+
+  const isEnglishFirstHost =
+    ENGLISH_FIRST_FORUM_HOSTS.some((h) => bareHost === h || bareHost.endsWith(`.${h}`)) ||
+    (bareHost.endsWith('.quora.com') && !quoraSubMatch && !isBareMainQuora);
+  if (isEnglishFirstHost && enHits >= 1 && targetHits === 0) {
+    return { ok: false, reason: `Excluded: forum result is not in ${market.languageName}.` };
+  }
+
+  return { ok: true };
+}
+
+function checkHtmlLanguageMatches(html: string, title: string, market: SearchMarket): boolean {
+  const stripped = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 4000);
+
+  const targetScript = SCRIPT_PATTERNS[market.code];
+  if (targetScript) {
+    return targetScript.test(`${title} ${stripped}`);
+  }
+
+  const langAttr = html.match(/<html[^>]*\slang=["']([^"']+)["']/i)?.[1]?.split(/[-_]/)[0]?.toLowerCase() || '';
+  const words = tokenizeWords(`${title} ${stripped}`);
+  const enHits = countStopwordHits(words, 'en');
+
+  if (market.code === 'en') {
+    if (langAttr && langAttr !== 'en' && enHits <= 2) return false;
+    return true;
+  }
+
+  const targetHits = countStopwordHits(words, market.code);
+  if (langAttr === 'en' && targetHits < 4 && enHits >= 4) return false;
+  if (enHits >= 6 && targetHits <= 1) return false;
+  if (enHits >= 8 && enHits > targetHits * 2) return false;
+  return true;
+}
+
+async function filterLiveForumResults(results: SerpResult[], market: SearchMarket = SEARCH_MARKETS[0]): Promise<SerpResult[]> {
   return await Promise.all(
     results.map(async (item) => {
       if (!item.eligible) return item;
@@ -463,7 +703,7 @@ async function filterLiveForumResults(results: SerpResult[]): Promise<SerpResult
               return { ...item, eligible: false, reason: `Excluded: HTTP ${dr.status} (thread removed)` };
             }
             if (dr.ok) {
-              const dj = await dr.json().catch(() => null) as { closed?: boolean; archived?: boolean; deleted_at?: string | null } | null;
+              const dj = await dr.json().catch(() => null) as { closed?: boolean; archived?: boolean; deleted_at?: string | null; title?: string } | null;
               if (dj && (dj.closed || dj.archived || dj.deleted_at)) {
                 return { ...item, eligible: false, reason: 'Excluded: thread is closed or archived' };
               }
@@ -488,6 +728,9 @@ async function filterLiveForumResults(results: SerpResult[]): Promise<SerpResult
           const html = (await r.text().catch(() => '')).slice(0, 120_000);
           if (CLOSED_THREAD_HTML_RE.test(html)) {
             return { ...item, eligible: false, reason: 'Excluded: topic/comments are closed on this thread' };
+          }
+          if (html.length >= 200 && !checkHtmlLanguageMatches(html, item.title, market)) {
+            return { ...item, eligible: false, reason: `Excluded: thread content is not in ${market.languageName}` };
           }
         }
       } catch {
@@ -633,7 +876,96 @@ async function dataForSeoGet<T>(path: string): Promise<DataForSeoResponse<T> | n
   return dfs;
 }
 
-function mapDataForSeoSerpItems(items: DataForSeoSerpItem[] = []): SerpResult[] {
+function extractRedirectTargetFromQuery(wrapperUrl: string): string | null {
+  try {
+    const u = new URL(wrapperUrl);
+    for (const param of ['url', 'q', 'u']) {
+      const val = u.searchParams.get(param);
+      if (val && /^https?:\/\//i.test(val) && !GOOGLE_REDIRECT_URL_RE.test(val)) {
+        return val;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+async function resolveGoogleWrapperUrl(wrapperUrl: string): Promise<string | null> {
+  const fromQuery = extractRedirectTargetFromQuery(wrapperUrl);
+  if (fromQuery) return fromQuery;
+
+  let current = wrapperUrl;
+  for (let hop = 0; hop < 4; hop += 1) {
+    try {
+      const resp = await fetch(current, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(3500),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+        },
+      });
+      const loc = resp.headers.get('location');
+      if (!loc) return null;
+      const next = new URL(loc, current).href;
+      if (!/^https?:\/\//i.test(next)) return null;
+      if (!GOOGLE_REDIRECT_URL_RE.test(next)) return next;
+      current = next;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function resolveDataForSeoItems(items: DataForSeoSerpItem[] = []): Promise<DataForSeoSerpItem[]> {
+  const organic = items
+    .filter((item) => {
+      const url = String(item?.url || '');
+      return url && (!item?.type || item.type === 'organic');
+    })
+    .sort((a, b) => (a.rank_group || 999) - (b.rank_group || 999))
+    .slice(0, 10);
+
+  return await Promise.all(organic.map(async (item) => {
+    const rawUrl = String(item.url || '');
+    if (!GOOGLE_REDIRECT_URL_RE.test(rawUrl)) return item;
+    const resolved = await resolveGoogleWrapperUrl(rawUrl);
+    return resolved ? { ...item, url: resolved } : item;
+  }));
+}
+
+function classifySerpItem(
+  url: string,
+  title: string,
+  snippet: string,
+  market: SearchMarket,
+  liveLabel: string,
+): SerpResult {
+  const forumOk = isForumUrl(url);
+  if (!forumOk) {
+    return {
+      title: title || url,
+      url,
+      platform: platformForUrl(url),
+      reason: `Skipped because this ${liveLabel} result does not look like a public discussion page.`,
+      eligible: false,
+    };
+  }
+  const langCheck = checkSerpLanguageEligibility(url, title, snippet, market);
+  return {
+    title: title || url,
+    url,
+    platform: platformForUrl(url),
+    reason: langCheck.ok
+      ? `Forum or discussion-style result from ${liveLabel}.`
+      : (langCheck.reason || `Skipped because result does not match ${market.languageName}.`),
+    eligible: langCheck.ok,
+  };
+}
+
+function mapDataForSeoSerpItems(items: DataForSeoSerpItem[] = [], market: SearchMarket = SEARCH_MARKETS[0]): SerpResult[] {
   return items
     .filter((item) => {
       const url = String(item?.url || '');
@@ -641,41 +973,58 @@ function mapDataForSeoSerpItems(items: DataForSeoSerpItem[] = []): SerpResult[] 
     })
     .sort((a, b) => (a.rank_group || 999) - (b.rank_group || 999))
     .slice(0, 10)
-    .map((item) => {
-      const resultUrl = String(item.url || '');
-      const eligible = isForumUrl(resultUrl);
-      return {
-        title: String(item.title || resultUrl),
-        url: resultUrl,
-        platform: platformForUrl(resultUrl),
-        reason: eligible
-          ? 'Forum or discussion-style result from live Google SERP data.'
-          : 'Skipped because this live Google result does not look like a public discussion page.',
-        eligible,
-      };
-    });
+    .map((item) => classifySerpItem(
+      String(item.url || ''),
+      String(item.title || item.url || ''),
+      String(item.description || ''),
+      market,
+      'live Google SERP data',
+    ));
 }
 
 async function dataForSeoTop10(keyword: string, market: SearchMarket): Promise<SerpResult[] | null> {
-  const data = await dataForSeoPost<{ items?: DataForSeoSerpItem[] }>(
-    'serp/google/organic/live/advanced',
-    [{
-      keyword,
-      location_code: market.locationCode,
-      language_code: market.languageCode,
-      se_domain: market.seDomain,
-      depth: 10,
-      // DataForSEO may return Google /goto wrappers by default. Resolve them
-      // server-side before forum classification and live-thread validation.
-      resolve_goto_urls: true,
-    }]
-  ).catch((error) => {
-    console.error('dataforseo_top10_failed', (error as Error).message);
-    return null;
-  });
-  const items = data?.tasks?.[0]?.result?.[0]?.items || [];
-  const mapped = mapDataForSeoSerpItems(items);
-  return mapped.length ? mapped : null;
+  const fetchTop10 = async (resolveGotoUrls: boolean) => {
+    const taskBody = resolveGotoUrls
+      ? [{
+          keyword,
+          location_code: market.locationCode,
+          language_code: market.languageCode,
+          se_domain: market.seDomain,
+          depth: 10,
+          // DataForSEO may return Google /goto wrappers by default. Resolve them
+          // server-side before forum classification and live-thread validation.
+          resolve_goto_urls: true,
+        }]
+      : [{
+          keyword,
+          location_code: market.locationCode,
+          language_code: market.languageCode,
+          se_domain: market.seDomain,
+          depth: 10,
+          resolve_goto_urls: false,
+        }];
+    const data = await dataForSeoPost<{ items?: DataForSeoSerpItem[] }>(
+      'serp/google/organic/live/advanced',
+      taskBody,
+    ).catch((error) => {
+      console.error('dataforseo_top10_failed', (error as Error).message);
+      return null;
+    });
+    const rawItems = data?.tasks?.[0]?.result?.[0]?.items || [];
+    const directMapped = mapDataForSeoSerpItems(rawItems, market);
+    if (directMapped.length) return directMapped;
+    if (!rawItems.length) return null;
+    const resolvedItems = await resolveDataForSeoItems(rawItems);
+    const resolvedMapped = mapDataForSeoSerpItems(resolvedItems, market);
+    return resolvedMapped.length ? resolvedMapped : null;
+  };
+
+  const primary = await fetchTop10(true);
+  if (primary) return primary;
+
+  // Retry once without resolve_goto_urls when DataForSEO throttles redirect resolution.
+  const mapped = await fetchTop10(false);
+  return mapped && mapped.length ? mapped : null;
 }
 
 // ---- AI / Google visibility (GEO) citation check ----
@@ -888,19 +1237,16 @@ async function googleSearch(keyword: string, market: SearchMarket = SEARCH_MARKE
   return data as GoogleSearchResponse;
 }
 
-function mapGoogleResults(data: GoogleSearchResponse): SerpResult[] {
+function mapGoogleResults(data: GoogleSearchResponse, market: SearchMarket = SEARCH_MARKETS[0]): SerpResult[] {
   return (data.items || []).slice(0, 10).map((item) => {
     const resultUrl = String(item.link || '');
-    const eligible = isForumUrl(resultUrl);
-    return {
-      title: String(item.title || resultUrl),
-      url: resultUrl,
-      platform: platformForUrl(resultUrl),
-      reason: eligible
-        ? 'Forum or discussion-style result from Google top 10.'
-        : 'Skipped because this Google result does not look like a public discussion page.',
-      eligible,
-    };
+    return classifySerpItem(
+      resultUrl,
+      String(item.title || resultUrl),
+      String(item.snippet || ''),
+      market,
+      'Google top 10',
+    );
   });
 }
 
@@ -910,7 +1256,7 @@ async function googleTop10(keyword: string, market: SearchMarket): Promise<SerpR
     return null;
   });
   if (!data) return null;
-  const mapped = mapGoogleResults(data);
+  const mapped = mapGoogleResults(data, market);
   return mapped.length ? mapped : null;
 }
 
@@ -937,23 +1283,20 @@ async function serpApiSearch(keyword: string, market: SearchMarket = SEARCH_MARK
   return serp;
 }
 
-function mapSerpApiResults(data: SerpApiSearchResponse): SerpResult[] {
+function mapSerpApiResults(data: SerpApiSearchResponse, market: SearchMarket = SEARCH_MARKETS[0]): SerpResult[] {
   return (data.organic_results || [])
     .filter((item) => item.link)
     .sort((a, b) => (a.position || 999) - (b.position || 999))
     .slice(0, 10)
     .map((item) => {
       const resultUrl = String(item.link || '');
-      const eligible = isForumUrl(resultUrl);
-      return {
-        title: String(item.title || resultUrl),
-        url: resultUrl,
-        platform: platformForUrl(resultUrl),
-        reason: eligible
-          ? 'Forum or discussion-style result from live Google SERP data.'
-          : 'Skipped because this live Google result does not look like a public discussion page.',
-        eligible,
-      };
+      return classifySerpItem(
+        resultUrl,
+        String(item.title || resultUrl),
+        String(item.snippet || ''),
+        market,
+        'live Google SERP data',
+      );
     });
 }
 
@@ -963,7 +1306,7 @@ async function serpApiTop10(keyword: string, market: SearchMarket): Promise<Serp
     return null;
   });
   if (!data) return null;
-  const results = mapSerpApiResults(data);
+  const results = mapSerpApiResults(data, market);
   return results.length ? results : null;
 }
 
@@ -978,7 +1321,7 @@ async function googleKeywordIdeas(seed: string, market: SearchMarket): Promise<K
     });
     if (!data) return null;
 
-    const results = mapGoogleResults(data);
+    const results = mapGoogleResults(data, market);
     const totalResults = Number(data.searchInformation?.totalResults || 0);
     const forumCount = results.filter((result) => result.eligible).length;
     const lowCompetition = forumCount >= 2 && totalResults < 8_000_000;
@@ -1073,7 +1416,7 @@ Deno.serve(async (req: Request) => {
     const dataForSeoResults = await dataForSeoTop10(keyword, market);
     if (dataForSeoResults) {
       return json({
-        serp_results: await filterLiveForumResults(dataForSeoResults),
+        serp_results: await filterLiveForumResults(dataForSeoResults, market),
         provider: 'live_serp',
         keyword,
         language: market.code,
@@ -1084,7 +1427,7 @@ Deno.serve(async (req: Request) => {
     const googleResults = await googleTop10(keyword, market);
     if (googleResults) {
       return json({
-        serp_results: await filterLiveForumResults(googleResults),
+        serp_results: await filterLiveForumResults(googleResults, market),
         provider: 'live_serp',
         keyword,
         language: market.code,
@@ -1095,7 +1438,7 @@ Deno.serve(async (req: Request) => {
     const serpApiResults = await serpApiTop10(keyword, market);
     if (serpApiResults) {
       return json({
-        serp_results: await filterLiveForumResults(serpApiResults),
+        serp_results: await filterLiveForumResults(serpApiResults, market),
         provider: 'live_serp',
         keyword,
         language: market.code,
