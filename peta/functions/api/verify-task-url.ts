@@ -57,6 +57,7 @@ const CLOSED_THREAD_PATTERNS: Array<{ re: RegExp; label: string }> = [
   { re: /not open for further replies/i, label: 'Sudah ditutup untuk balasan' },
   { re: /this question has been closed/i, label: 'Pertanyaan sudah ditutup' },
   { re: /this post is archived/i, label: 'Post sudah diarsipkan' },
+  { re: /topik ini telah ditutup|diskusi ini sudah ditutup|komentar telah ditutup|thread ini telah ditutup/i, label: 'Thread/komentar sudah ditutup' },
   { re: /<i[^>]*fa-lock[^>]*><\/i>\s*closed/i, label: 'Thread berstatus Closed/Locked (wpForo)' },
   { re: /class=["'][^"']*wpforo-topic-closed[^"']*["']/i, label: 'Thread berstatus Closed (wpForo)' },
   { re: /"closed"\s*:\s*true/i, label: 'Thread berstatus closed: true' },

@@ -545,11 +545,39 @@ export interface GenerateForumCommentInput {
   brandDomain: string | null;
   mentionMode: 'plain' | 'link';
   extraInstructions?: string | null;
+  language?: string | null;
+}
+
+const DIRECT_LANGUAGE_LABELS: Record<string, string> = {
+  en: 'English',
+  id: 'Indonesian (Bahasa Indonesia)',
+  ms: 'Malay (Bahasa Melayu)',
+  es: 'Spanish',
+  pt: 'Portuguese',
+  fr: 'French',
+  de: 'German',
+  it: 'Italian',
+  nl: 'Dutch',
+  ja: 'Japanese',
+  ko: 'Korean',
+  th: 'Thai',
+  vi: 'Vietnamese',
+  ar: 'Arabic',
+  tr: 'Turkish',
+  pl: 'Polish',
+};
+
+function resolveDirectLanguageLabel(input?: string | null): string | null {
+  const raw = (input || '').trim().toLowerCase();
+  if (!raw) return null;
+  const code = raw.split(/[-_]/)[0];
+  return DIRECT_LANGUAGE_LABELS[raw] || DIRECT_LANGUAGE_LABELS[code] || input?.trim() || null;
 }
 
 async function callDirectPesatComment(input: GenerateForumCommentInput): Promise<string> {
   const brand = input.brandName || input.brandDomain || '';
   const domain = (input.brandDomain || '').toLowerCase().replace(/^https?:\/\//i, '').replace(/^www\./i, '').split('/')[0].trim();
+  const targetLanguage = resolveDirectLanguageLabel(input.language);
   const linkInstruction = input.mentionMode === 'link'
     ? 'Include the brand domain exactly once as a bare domain only (for example example.com) — do NOT add https://, http://, www, or markdown link syntax like [text](url). Just the plain domain, the way a real person types it.'
     : 'Use one plain-text brand mention exactly once. Do not include a URL.';
@@ -564,11 +592,13 @@ async function callDirectPesatComment(input: GenerateForumCommentInput): Promise
     'Do not write a testimonial. Frame the brand mention as an option, example, or practical resource when relevant.',
     'Prefer 2-4 sentences with a concrete caveat or decision criterion.',
     'Sound like a real participant adding a useful angle.',
-  ].join('\n');
+    targetLanguage ? `Write the reply naturally in ${targetLanguage}.` : '',
+  ].filter(Boolean).join('\n');
 
   const userPrompt = [
     `Target URL: ${input.targetUrl}`,
     `Platform label: ${input.platform || 'forum'}`,
+    targetLanguage ? `Target language: ${targetLanguage}` : '',
     `Brand reference: ${brand}`,
     `Mention mode: ${input.mentionMode}. ${linkInstruction}`,
     input.extraInstructions ? `Client instructions: ${input.extraInstructions}` : '',
@@ -607,7 +637,10 @@ async function callDirectPesatComment(input: GenerateForumCommentInput): Promise
   }
 
   const brandRef = input.mentionMode === 'link' && domain ? domain : brand;
-  return `When evaluating options for this, looking closely at response times and consistency usually reveals the real differences. We found ${brandRef} provided a solid approach without requiring long-term lock-in, but definitely review your exact criteria first.`;
+  const isId = (input.language || '').trim().toLowerCase().startsWith('id');
+  return isId
+    ? `Saat membandingkan opsi yang ada, ada baiknya cek langsung transparansi proses dan konsistensi hasilnya. Untuk opsi yang lebih terstruktur tanpa komitmen jangka panjang yang ribet, ${brandRef} bisa jadi salah satu pertimbangan, tapi tetap sesuaikan dengan kebutuhan masing-masing.`
+    : `When evaluating options for this, looking closely at response times and consistency usually reveals the real differences. We found ${brandRef} provided a solid approach without requiring long-term lock-in, but definitely review your exact criteria first.`;
 }
 
 export function isInvalidOrSearchForumUrl(url?: string | null): boolean {
@@ -621,21 +654,24 @@ export function isInvalidOrSearchForumUrl(url?: string | null): boolean {
     /^https?:\/\/(?:[a-z0-9-]+\.)?duckduckgo\.com\/(?:\?|$)/i.test(u) ||
     /^https?:\/\/(?:[a-z0-9-]+\.)?quora\.com\/search(?:[/?#]|$)/i.test(u) ||
     /^https?:\/\/(?:[a-z0-9-]+\.)?indiehackers\.com\/search(?:[/?#]|$)/i.test(u) ||
+    /^https?:\/\/(?:[a-z0-9-]+\.)?kaskus\.co\.id\/(?:search|product)(?:[/?#]|$)/i.test(u) ||
+    /^https?:\/\/fjb\.kaskus\.co\.id(?:[/?#]|$)/i.test(u) ||
     /^https?:\/\/community\.hubspot\.com\/t5\/forums\/searchpage(?:[/?#]|$)/i.test(u) ||
     /\/(?:search|searchpage)(?:[/?#]|$)/i.test(u)
   );
 }
 
-const FORUM_HOST_RE = /(?:^|\.)quora\.com$|(?:^|\.)community\.hubspot\.com$|(?:^|\.)indiehackers\.com$|(?:^|\.)blackhatworld\.com$|(?:^|\.)warriorforum\.com$|(?:^|\.)stackexchange\.com$|(?:^|\.)stackoverflow\.com$|(?:^|\.)news\.ycombinator\.com$|(?:^|\.)producthunt\.com$/i;
-const FORUM_PATH_RE = /\/(?:forums?|community|communities|discussions?|questions?|threads?|topics?|boards?|viewtopic|showthread|viewforum|forumdisplay)(?:[/?#]|$)|\/t\/[^/]+\/\d+(?:[/?#]|$)|\/posts?\/\d+(?:[/?#]|$)/i;
-const FORUM_SUBDOMAIN_RE = /^(?:forums?|community|communities|discuss|discussion|boards?|talk|bbs|answers|ask)\./i;
+const FORUM_HOST_RE = /(?:^|\.)quora\.com$|(?:^|\.)community\.hubspot\.com$|(?:^|\.)indiehackers\.com$|(?:^|\.)blackhatworld\.com$|(?:^|\.)warriorforum\.com$|(?:^|\.)stackexchange\.com$|(?:^|\.)stackoverflow\.com$|(?:^|\.)news\.ycombinator\.com$|(?:^|\.)producthunt\.com$|(?:^|\.)bersosial\.com$|(?:^|\.)ads\.id$|(?:^|\.)diskusiwebhosting\.com$|(?:^|\.)gutefrage\.net$|(?:^|\.)chiebukuro\.yahoo\.co\.jp$|(?:^|\.)okwave\.jp$|(?:^|\.)forocoches\.com$/i;
+const FORUM_PATH_RE = /\/(?:forums?|community|communities|discussions?|questions?|threads?|topics?|boards?|viewtopic|showthread|viewforum|forumdisplay|diskusi|komunitas|tanya|pertanyaan|foros?|comunidad(?:es?)?|preguntas?|perguntas?|fragen?|sujets?|thema|temas?|topik|utasan)(?:[/?#]|$)|\/t\/[^/]+\/\d+(?:[/?#]|$)|\/posts?\/\d+(?:[/?#]|$)/i;
+const FORUM_SUBDOMAIN_RE = /^(?:forums?|community|communities|discuss|discussion|boards?|talk|bbs|answers|ask|diskusi|tanya|komunitas|foros?|comunidad(?:e)?|fragen?)\./i;
 
 export function isLikelyForumUrl(url?: string | null): boolean {
   if (isInvalidOrSearchForumUrl(url) || /reddit\.com/i.test(url || '')) return false;
   try {
     const parsed = new URL(url as string);
+    if (!parsed.pathname || parsed.pathname === '/') return false;
     const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
-    return FORUM_HOST_RE.test(host) || FORUM_PATH_RE.test(parsed.pathname) || FORUM_SUBDOMAIN_RE.test(host) || /forum|discourse|phpbb|vbulletin|proboards|tapatalk/i.test(host);
+    return FORUM_HOST_RE.test(host) || FORUM_PATH_RE.test(parsed.pathname) || FORUM_SUBDOMAIN_RE.test(host) || /forum|discourse|phpbb|vbulletin|proboards|tapatalk|xenforo|flarum|mybb|komunitas|diskusi|foros?/i.test(host);
   } catch {
     return false;
   }
@@ -645,6 +681,15 @@ function platformForForumUrl(url: string): string {
   try {
     const host = new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
     if (host.includes('quora.com')) return 'Quora';
+    if (host.includes('kaskus.co.id')) return 'Kaskus';
+    if (host.includes('bersosial.com')) return 'Bersosial';
+    if (host === 'ads.id' || host.endsWith('.ads.id')) return 'Ads.id';
+    if (host.includes('diskusiwebhosting.com')) return 'DiskusiWebHosting';
+    if (host.includes('lowyat.net')) return 'Lowyat';
+    if (host.includes('gutefrage.net')) return 'gutefrage';
+    if (host.includes('chiebukuro.yahoo.co.jp')) return 'Yahoo Chiebukuro';
+    if (host.includes('okwave.jp')) return 'OKWAVE';
+    if (host.includes('forocoches.com')) return 'ForoCoches';
     if (host.includes('hubspot.com')) return 'HubSpot';
     if (host.includes('indiehackers.com')) return 'Indie Hackers';
     if (host.includes('stack')) return 'Stack Exchange';
@@ -704,6 +749,7 @@ export async function generateForumComment(input: GenerateForumCommentInput): Pr
         brand_domain: input.brandDomain,
         mention_mode: input.mentionMode,
         extra_instructions: input.extraInstructions ?? null,
+        language: input.language ?? null,
       }),
     });
     if (cfResp.status === 400 || cfResp.status === 422) {
@@ -737,6 +783,7 @@ export async function generateForumComment(input: GenerateForumCommentInput): Pr
         brand_domain: input.brandDomain,
         mention_mode: input.mentionMode,
         extra_instructions: input.extraInstructions ?? null,
+        language: input.language ?? null,
       },
     });
 
@@ -1176,27 +1223,29 @@ export interface RankingForumResult {
   eligible: boolean;
 }
 
-export async function getRankingKeywordIdeas(seed: string): Promise<{
+export async function getRankingKeywordIdeas(seed: string, language?: string): Promise<{
   keyword_ideas: RankingKeywordIdea[];
+  language?: string;
   provider: string;
   provider_notice?: string | null;
 }> {
   const { data, error } = await supabase.functions.invoke('rank-forum-pages', {
-    body: { seed },
+    body: { seed, ...(language ? { language } : {}) },
   });
   if (error) throw new Error(error.message || 'Ranking analysis failed');
   if ((data as { error?: string })?.error) throw new Error((data as { error: string }).error);
-  return data as { keyword_ideas: RankingKeywordIdea[]; provider: string; provider_notice?: string | null };
+  return data as { keyword_ideas: RankingKeywordIdea[]; language?: string; provider: string; provider_notice?: string | null };
 }
 
-export async function getRankingForumResults(keyword: string): Promise<{
+export async function getRankingForumResults(keyword: string, language?: string): Promise<{
   serp_results: RankingForumResult[];
   provider: string;
   keyword: string;
+  language?: string;
   provider_notice?: string | null;
 }> {
   const { data, error } = await supabase.functions.invoke('rank-forum-pages', {
-    body: { keyword },
+    body: { keyword, ...(language ? { language } : {}) },
   });
   if (error) throw new Error(error.message || 'SERP scan failed');
   if ((data as { error?: string })?.error) throw new Error((data as { error: string }).error);
@@ -1300,10 +1349,12 @@ export interface AiVisibilityInput {
   keyword: string;
   brand?: string | null;
   domain?: string | null;
+  language?: string | null;
 }
 
 export interface AiVisibilityResult {
   keyword: string;
+  language?: string;
   brand: string | null;
   domain: string | null;
   google_organic: { found: boolean; position: number | null; url: string | null };
@@ -1321,6 +1372,7 @@ export async function checkAiVisibility(input: AiVisibilityInput): Promise<AiVis
       keyword: input.keyword.trim(),
       brand: input.brand?.trim() || '',
       domain: input.domain?.trim() || '',
+      ...(input.language ? { language: input.language } : {}),
     },
   });
   if (error) throw new Error(error.message || 'AI visibility check failed');

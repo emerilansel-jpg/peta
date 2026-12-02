@@ -10,7 +10,34 @@ type GenerateForumCommentRequest = {
   brand_domain?: string | null;
   mention_mode: MentionMode;
   extra_instructions?: string | null;
+  language?: string | null;
 };
+
+const LANGUAGE_LABELS: Record<string, string> = {
+  en: 'English',
+  id: 'Indonesian (Bahasa Indonesia)',
+  ms: 'Malay (Bahasa Melayu)',
+  es: 'Spanish',
+  pt: 'Portuguese',
+  fr: 'French',
+  de: 'German',
+  it: 'Italian',
+  nl: 'Dutch',
+  ja: 'Japanese',
+  ko: 'Korean',
+  th: 'Thai',
+  vi: 'Vietnamese',
+  ar: 'Arabic',
+  tr: 'Turkish',
+  pl: 'Polish',
+};
+
+function resolveLanguageLabel(input?: string | null): string | null {
+  const raw = String(input || '').trim().toLowerCase();
+  if (!raw) return null;
+  const code = raw.split(/[-_]/)[0];
+  return LANGUAGE_LABELS[raw] || LANGUAGE_LABELS[code] || input?.trim() || null;
+}
 
 type StraightAiSettings = {
   draft_provider: DraftProvider;
@@ -128,6 +155,7 @@ async function fetchThreadText(url: string): Promise<{ text: string; fetched: bo
 
 function buildPrompt(input: GenerateForumCommentRequest, threadText: string): PromptMessage[] {
   const brand = input.brand_name || input.brand_domain || '';
+  const targetLanguage = resolveLanguageLabel(input.language);
   const linkInstruction = input.mention_mode === 'link'
     ? 'Include the brand domain exactly once as a bare domain only (for example example.com) — do NOT add https://, http://, www, or markdown link syntax like [text](url). Just the plain domain, the way a real person types it.'
     : 'Use one plain-text brand mention exactly once. Do not include a URL.';
@@ -146,14 +174,16 @@ function buildPrompt(input: GenerateForumCommentRequest, threadText: string): Pr
         'Prefer 2-4 sentences with a concrete caveat or decision criterion.',
         'Sound like a real participant adding a useful angle.',
         'Match the thread tone, length, capitalization, and vocabulary.',
+        targetLanguage ? `Write the reply naturally in ${targetLanguage}.` : '',
         'If source context is weak, write a cautious helpful comment and keep it short.',
-      ].join('\n'),
+      ].filter(Boolean).join('\n'),
     },
     {
       role: 'user',
       content: [
         `Target URL: ${input.target_url}`,
         `Platform label: ${input.platform || 'forum'}`,
+        targetLanguage ? `Target language: ${targetLanguage}` : '',
         `Brand reference: ${brand}`,
         `Mention mode: ${input.mention_mode}. ${linkInstruction}`,
         input.extra_instructions ? `Client instructions: ${input.extra_instructions}` : '',
@@ -258,7 +288,8 @@ function sanitizeComment(comment: string, input: GenerateForumCommentRequest) {
   // Domain already present → done.
   if (new RegExp(`\\b${escapedDomain}\\b`, 'i').test(next)) return next.trim();
   // Domain absent → add it as a short natural sentence (no parenthetical).
-  return `${next} Their site is ${domain}.`.trim();
+  const isId = String(input.language || '').trim().toLowerCase().startsWith('id');
+  return `${next} ${isId ? `Situsnya ${domain}.` : `Their site is ${domain}.`}`.trim();
 }
 
 async function generateWithDeepSeek(messages: PromptMessage[], model: string) {

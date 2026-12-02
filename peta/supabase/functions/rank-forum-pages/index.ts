@@ -118,14 +118,94 @@ const FORUM_HOSTS = [
   'tapatalk.com',
   'lemmy.',
   'discourse.',
+  'bersosial.com',
+  'ads.id',
+  'diskusiwebhosting.com',
+  'gutefrage.net',
+  'chiebukuro.yahoo.co.jp',
+  'okwave.jp',
+  'forocoches.com',
 ];
 
 // Generic forum-software URL fingerprints (phpBB / vBulletin / XenForo / SMF /
-// Discourse / Vanilla etc.) — so small/niche forums are caught too, not just
-// the big platforms above.
-const FORUM_PATH_RE = /(\/forums?\b|\/community\b|\/communities\b|\/discussions?\b|\/questions?\b|\/threads?\b|\/topic[\/=]|\/board[\/s]|\/viewtopic|\/showthread|\/viewforum|\/forumdisplay|index\.php\?topic=|\/t\/\d|\/posts?\/\d)/i;
-const FORUM_SUBDOMAIN_RE = /^(forums?|community|communities|discuss|discussion|boards?|talk|bbs|answers|ask)\./i;
-const FORUM_HOST_HINT_RE = /(forum|phpbb|vbulletin|discourse|proboards|tapatalk|smf)/i;
+// Discourse / Vanilla / localized forums) — so small/niche & regional forums
+// are caught too, not just English platforms.
+const FORUM_PATH_RE = /(\/forums?\b|\/community\b|\/communities\b|\/discussions?\b|\/questions?\b|\/threads?\b|\/topic[\/=]|\/board[\/s]|\/viewtopic|\/showthread|\/viewforum|\/forumdisplay|index\.php\?topic=|\/t\/(?:[^/]+\/)?\d+|\/posts?\/\d|\/diskusi\b|\/komunitas\b|\/tanya\b|\/pertanyaan\b|\/foros?\b|\/comunidad(?:es?)?\b|\/preguntas?\b|\/perguntas?\b|\/fragen?\b|\/sujets?\b|\/thema\b|\/temas?\b|\/topik\b|\/utasan\b)/i;
+const FORUM_SUBDOMAIN_RE = /^(forums?|community|communities|discuss|discussion|boards?|talk|bbs|answers|ask|diskusi|tanya|komunitas|foros?|comunidad(?:e)?|fragen?)\./i;
+const FORUM_HOST_HINT_RE = /(forum|phpbb|vbulletin|discourse|proboards|tapatalk|smf|xenforo|flarum|mybb|komunitas|diskusi|foros?)/i;
+
+type SearchMarket = {
+  code: string;
+  languageCode: string;
+  languageName: string;
+  locationCode: number;
+  seDomain: string;
+  gl: string;
+  lr?: string;
+};
+
+const SEARCH_MARKETS: readonly SearchMarket[] = [
+  { code: 'en', languageCode: 'en', languageName: 'English', locationCode: 2840, seDomain: 'google.com', gl: 'us', lr: 'lang_en' },
+  { code: 'id', languageCode: 'id', languageName: 'Indonesian', locationCode: 2360, seDomain: 'google.co.id', gl: 'id', lr: 'lang_id' },
+  { code: 'ms', languageCode: 'ms', languageName: 'Malay', locationCode: 2458, seDomain: 'google.com.my', gl: 'my' },
+  { code: 'es', languageCode: 'es', languageName: 'Spanish', locationCode: 2724, seDomain: 'google.es', gl: 'es', lr: 'lang_es' },
+  { code: 'pt', languageCode: 'pt', languageName: 'Portuguese', locationCode: 2076, seDomain: 'google.com.br', gl: 'br', lr: 'lang_pt' },
+  { code: 'fr', languageCode: 'fr', languageName: 'French', locationCode: 2250, seDomain: 'google.fr', gl: 'fr', lr: 'lang_fr' },
+  { code: 'de', languageCode: 'de', languageName: 'German', locationCode: 2276, seDomain: 'google.de', gl: 'de', lr: 'lang_de' },
+  { code: 'it', languageCode: 'it', languageName: 'Italian', locationCode: 2380, seDomain: 'google.it', gl: 'it', lr: 'lang_it' },
+  { code: 'nl', languageCode: 'nl', languageName: 'Dutch', locationCode: 2528, seDomain: 'google.nl', gl: 'nl', lr: 'lang_nl' },
+  { code: 'ja', languageCode: 'ja', languageName: 'Japanese', locationCode: 2392, seDomain: 'google.co.jp', gl: 'jp', lr: 'lang_ja' },
+  { code: 'ko', languageCode: 'ko', languageName: 'Korean', locationCode: 2410, seDomain: 'google.co.kr', gl: 'kr', lr: 'lang_ko' },
+  { code: 'th', languageCode: 'th', languageName: 'Thai', locationCode: 2764, seDomain: 'google.co.th', gl: 'th', lr: 'lang_th' },
+  { code: 'vi', languageCode: 'vi', languageName: 'Vietnamese', locationCode: 2704, seDomain: 'google.com.vn', gl: 'vn', lr: 'lang_vi' },
+  { code: 'ar', languageCode: 'ar', languageName: 'Arabic', locationCode: 2682, seDomain: 'google.com.sa', gl: 'sa', lr: 'lang_ar' },
+  { code: 'tr', languageCode: 'tr', languageName: 'Turkish', locationCode: 2792, seDomain: 'google.com.tr', gl: 'tr', lr: 'lang_tr' },
+  { code: 'pl', languageCode: 'pl', languageName: 'Polish', locationCode: 2616, seDomain: 'google.pl', gl: 'pl', lr: 'lang_pl' },
+];
+
+const MARKET_BY_CODE = new Map(SEARCH_MARKETS.map((m) => [m.code, m]));
+const MARKET_ALIASES: Record<string, string> = {
+  bahasa: 'id',
+  'bahasa indonesia': 'id',
+  indonesian: 'id',
+  'bahasa melayu': 'ms',
+  malay: 'ms',
+  english: 'en',
+  spanish: 'es',
+  espanol: 'es',
+  español: 'es',
+  portuguese: 'pt',
+  portugues: 'pt',
+  português: 'pt',
+  french: 'fr',
+  francais: 'fr',
+  français: 'fr',
+  german: 'de',
+  deutsch: 'de',
+  italian: 'it',
+  italiano: 'it',
+  dutch: 'nl',
+  nederlands: 'nl',
+  japanese: 'ja',
+  korean: 'ko',
+  thai: 'th',
+  vietnamese: 'vi',
+  arabic: 'ar',
+  turkish: 'tr',
+  polish: 'pl',
+};
+
+function resolveSearchMarket(languageInput?: unknown): SearchMarket {
+  const raw = String(languageInput || '').trim().toLowerCase();
+  if (!raw) return SEARCH_MARKETS[0];
+  if (MARKET_BY_CODE.has(raw)) return MARKET_BY_CODE.get(raw)!;
+  const primary = raw.split(/[-_]/)[0];
+  if (MARKET_BY_CODE.has(primary)) return MARKET_BY_CODE.get(primary)!;
+  const aliased = MARKET_ALIASES[raw];
+  return (aliased && MARKET_BY_CODE.get(aliased)) || SEARCH_MARKETS[0];
+}
+
+const FORUM_KEYWORD_MODIFIER_RE = /\b(forum|forums|reddit|quora|community|komunitas|discussion|diskusi|kaskus|bersosial|ads\.id|diskusiwebhosting|rekomendasi|pengalaman|review|ulasan|tanya|lowyat|foro|foros|comunidad|preguntas|opiniones|frage|fragen|bewertungen|erfahrungen|communaute|avis|duvidas|perguntas|yorum|tavsiye|opinie|diễn đàn|thảo luận|pantip)\b|口コミ|評判|質問|知恵袋|후기|추천|포럼|รีวิว|แนะนำ|منتدى|نقاش/i;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -134,11 +214,11 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function buildKeywordIdeas(seed: string): KeywordIdea[] {
+function buildKeywordIdeas(seed: string, languageCode = 'en'): KeywordIdea[] {
   const base = seed.trim().toLowerCase() || 'growth tool';
   const score = Array.from(base).reduce((sum, char) => sum + char.charCodeAt(0), 0);
   const volumeBase = 900 + (score % 9) * 260;
-  return keywordTemplates(base).map((template, index) => ({
+  return keywordTemplates(base, languageCode).map((template, index) => ({
     keyword: template.keyword,
     volume: Math.max(0, volumeBase + template.volume - (index * 35)),
     competition: template.competition,
@@ -146,77 +226,167 @@ function buildKeywordIdeas(seed: string): KeywordIdea[] {
   }));
 }
 
-function candidateKeywords(seed: string) {
+function candidateKeywords(seed: string, languageCode = 'en') {
   const base = seed.trim().toLowerCase() || 'growth tool';
-  return keywordTemplates(base).map((item) => item.keyword);
+  return keywordTemplates(base, languageCode).map((item) => item.keyword);
 }
 
-function keywordTemplates(base: string): Array<KeywordIdea & { volume: number }> {
-  const primary = [
-    'best', 'top', 'cheap', 'affordable', 'recommended', 'trusted', 'easy', 'simple',
-    'professional', 'white label', 'outsourced', 'managed',
-  ];
-  const intents = [
-    { suffix: 'for small business', intent: 'Segment query with room for practical recommendations.' },
-    { suffix: 'for startups', intent: 'Startup context often appears in operator forums.' },
-    { suffix: 'for agencies', intent: 'Agency use case fits comparison and tool discussions.' },
-    { suffix: 'for freelancers', intent: 'Solo-operator pain points often surface in public threads.' },
-    { suffix: 'for ecommerce', intent: 'Vertical-specific query with practical decision intent.' },
-    { suffix: 'for b2b', intent: 'B2B query helps filter generic content.' },
-    { suffix: 'for marketing teams', intent: 'Team workflow questions can generate forum discussion.' },
-  ];
-  const questionAngles = [
-    `is ${base} worth it`,
-    `how to choose ${base}`,
-    `${base} pros and cons`,
-    `${base} problems`,
-    `${base} pricing`,
-    `${base} reviews`,
-    `${base} alternatives`,
-    `${base} comparison`,
-    `${base} vs competitors`,
-    `${base} recommendations`,
-    `${base} tools`,
-    `${base} software`,
-    `${base} service`,
-  ];
-  const forumAngles = [
-    `${base} forum`,
-    `${base} discussion`,
-    `${base} community`,
-    `${base} quora`,
-    `${base} stack exchange`,
-    `${base} hubspot community`,
-    `${base} product hunt`,
-    `${base} indie hackers`,
-  ];
-  const generated: Array<KeywordIdea & { volume: number }> = [];
+type EdgeTemplateConfig = {
+  prefixes: string[];
+  suffixes: Array<{ suffix: string; intent: string }>;
+  questions: (base: string) => string[];
+  forums: (base: string) => string[];
+};
 
-  for (const angle of questionAngles) {
-    generated.push({
-      keyword: angle,
-      volume: 1900 - generated.length * 20,
-      competition: angle.includes('software') || angle.includes('tools') ? 'High' : angle.includes('pricing') || angle.includes('reviews') ? 'Medium' : 'Low',
-      intent: 'Decision-stage query that can support helpful non-salesy forum replies.',
-    });
+const EDGE_TEMPLATE_CONFIGS: Record<string, EdgeTemplateConfig> = {
+  en: {
+    prefixes: ['best', 'top', 'cheap', 'affordable', 'recommended', 'trusted', 'easy', 'simple', 'professional', 'white label', 'outsourced', 'managed'],
+    suffixes: [
+      { suffix: 'for small business', intent: 'Segment query with room for practical recommendations.' },
+      { suffix: 'for startups', intent: 'Startup context often appears in operator forums.' },
+      { suffix: 'for agencies', intent: 'Agency use case fits comparison and tool discussions.' },
+      { suffix: 'for freelancers', intent: 'Solo-operator pain points often surface in public threads.' },
+      { suffix: 'for ecommerce', intent: 'Vertical-specific query with practical decision intent.' },
+      { suffix: 'for b2b', intent: 'B2B query helps filter generic content.' },
+      { suffix: 'for marketing teams', intent: 'Team workflow questions can generate forum discussion.' },
+    ],
+    questions: (base) => [
+      `is ${base} worth it`, `how to choose ${base}`, `${base} pros and cons`, `${base} problems`,
+      `${base} pricing`, `${base} reviews`, `${base} alternatives`, `${base} comparison`,
+      `${base} vs competitors`, `${base} recommendations`, `${base} tools`, `${base} software`, `${base} service`,
+    ],
+    forums: (base) => [
+      `${base} forum`, `${base} discussion`, `${base} community`, `${base} quora`,
+      `${base} stack exchange`, `${base} hubspot community`, `${base} product hunt`, `${base} indie hackers`,
+    ],
+  },
+  id: {
+    prefixes: ['rekomendasi', 'review', 'pengalaman', 'harga', 'pilihan', 'layanan', 'paket'],
+    suffixes: [
+      { suffix: 'terbaik', intent: 'Query keputusan yang sering memunculkan diskusi pengguna.' },
+      { suffix: 'terpercaya', intent: 'Query kepercayaan dengan peluang thread rekomendasi.' },
+      { suffix: 'murah', intent: 'Query perbandingan harga di forum atau Q&A.' },
+      { suffix: 'untuk umkm', intent: 'Segmen UMKM yang sering dibahas di komunitas.' },
+      { suffix: 'untuk bisnis', intent: 'Konteks bisnis dengan kebutuhan rekomendasi nyata.' },
+      { suffix: 'indonesia', intent: 'Query lokal Indonesia untuk hasil pencarian berbahasa Indonesia.' },
+      { suffix: 'jakarta', intent: 'Query regional yang sering memicu pertanyaan forum.' },
+    ],
+    questions: (base) => [
+      base, `harga ${base}`, `biaya ${base}`, `rekomendasi ${base}`, `review ${base}`,
+      `pengalaman pakai ${base}`, `${base} terbaik`, `${base} terpercaya`, `${base} murah`,
+      `cara memilih ${base}`, `kelebihan kekurangan ${base}`, `perbandingan ${base}`, `apakah ${base} bagus`,
+    ],
+    forums: (base) => [
+      `${base} forum`, `${base} kaskus`, `${base} quora`, `${base} diskusi`,
+      `${base} bersosial`, `${base} ads.id`, `tanya ${base}`, `komunitas ${base}`,
+    ],
+  },
+  ms: {
+    prefixes: ['cadangan', 'ulasan', 'harga', 'pilihan'],
+    suffixes: [
+      { suffix: 'terbaik', intent: 'Localized comparison query.' },
+      { suffix: 'murah', intent: 'Localized pricing query.' },
+      { suffix: 'malaysia', intent: 'Local market query.' },
+      { suffix: 'untuk perniagaan', intent: 'Business segment query.' },
+    ],
+    questions: (base) => [base, `cadangan ${base}`, `pengalaman ${base}`, `ulasan ${base}`, `harga ${base}`, `${base} terbaik`, `cara pilih ${base}`],
+    forums: (base) => [`${base} forum`, `${base} lowyat`, `${base} quora`, `${base} perbincangan`],
+  },
+  es: {
+    prefixes: ['mejor', 'opiniones', 'precio', 'recomendacion'],
+    suffixes: [
+      { suffix: 'para empresas', intent: 'Segment query for discussions.' },
+      { suffix: 'para pymes', intent: 'SMB query.' },
+      { suffix: 'barato', intent: 'Pricing comparison query.' },
+      { suffix: 'espana', intent: 'Local Spanish query.' },
+    ],
+    questions: (base) => [base, `opiniones ${base}`, `recomendaciones ${base}`, `precio ${base}`, `mejor ${base}`, `como elegir ${base}`, `comparativa ${base}`],
+    forums: (base) => [`${base} foro`, `${base} foros`, `${base} quora`, `${base} comunidad`],
+  },
+  pt: {
+    prefixes: ['melhor', 'preco', 'opiniao', 'recomendacao'],
+    suffixes: [
+      { suffix: 'para empresas', intent: 'Segment query for discussions.' },
+      { suffix: 'para pequenas empresas', intent: 'SMB query.' },
+      { suffix: 'brasil', intent: 'Local Brazilian Portuguese query.' },
+      { suffix: 'barato', intent: 'Pricing query.' },
+    ],
+    questions: (base) => [base, `recomendacao ${base}`, `avaliacoes ${base}`, `preco ${base}`, `melhor ${base}`, `como escolher ${base}`, `vale a pena ${base}`],
+    forums: (base) => [`${base} forum`, `${base} quora`, `${base} comunidade`, `${base} clube do hardware`],
+  },
+  fr: {
+    prefixes: ['meilleur', 'avis', 'tarif', 'comparatif'],
+    suffixes: [
+      { suffix: 'pour entreprise', intent: 'Business segment query.' },
+      { suffix: 'pour pme', intent: 'SMB query.' },
+      { suffix: 'france', intent: 'Local French query.' },
+      { suffix: 'pas cher', intent: 'Budget query.' },
+    ],
+    questions: (base) => [base, `avis ${base}`, `tarif ${base}`, `meilleur ${base}`, `comment choisir ${base}`, `comparatif ${base}`],
+    forums: (base) => [`${base} forum`, `${base} quora`, `${base} discussion`, `${base} communaute`],
+  },
+  de: {
+    prefixes: ['beste', 'erfahrungen', 'vergleich', 'empfehlung'],
+    suffixes: [
+      { suffix: 'fuer unternehmen', intent: 'Business segment query.' },
+      { suffix: 'fuer kmu', intent: 'SMB query.' },
+      { suffix: 'deutschland', intent: 'Local German query.' },
+      { suffix: 'guenstig', intent: 'Budget query.' },
+    ],
+    questions: (base) => [base, `${base} erfahrungen`, `${base} bewertungen`, `${base} preise`, `${base} vergleich`, `empfehlung ${base}`],
+    forums: (base) => [`${base} forum`, `${base} gutefrage`, `${base} diskussion`, `${base} quora`],
+  },
+};
+
+function templateConfigFor(languageCode: string): EdgeTemplateConfig {
+  if (EDGE_TEMPLATE_CONFIGS[languageCode]) return EDGE_TEMPLATE_CONFIGS[languageCode];
+  return {
+    prefixes: [],
+    suffixes: [],
+    questions: (base) => [base, `${base} review`, `${base} pricing`, `${base} comparison`],
+    forums: (base) => [`${base} forum`, `${base} quora`, `${base} discussion`],
+  };
+}
+
+function keywordTemplates(base: string, languageCode = 'en'): Array<KeywordIdea & { volume: number }> {
+  const cfg = templateConfigFor(languageCode);
+  const generated: Array<KeywordIdea & { volume: number }> = [];
+  const seen = new Set<string>();
+  const push = (keyword: string, volume: number, competition: 'Low' | 'Medium' | 'High', intent: string) => {
+    const clean = keyword.replace(/\s+/g, ' ').trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) return;
+    seen.add(key);
+    generated.push({ keyword: clean, volume, competition, intent });
+  };
+
+  for (const angle of cfg.questions(base)) {
+    push(
+      angle,
+      1900 - generated.length * 20,
+      angle.includes('software') || angle.includes('tools') ? 'High' : angle.includes('pricing') || angle.includes('reviews') || angle.includes('harga') ? 'Medium' : 'Low',
+      'Decision-stage query that can support helpful non-salesy forum replies.',
+    );
   }
-  for (const prefix of primary) {
-    for (const item of intents) {
-      generated.push({
-        keyword: `${prefix} ${base} ${item.suffix}`,
-        volume: 1600 - generated.length * 8,
-        competition: prefix === 'best' || prefix === 'top' ? 'Medium' : 'Low',
-        intent: item.intent,
-      });
+  for (const prefix of cfg.prefixes) {
+    const joinedPrefix = base.startsWith(`${prefix.toLowerCase()} `) ? base : `${prefix} ${base}`;
+    for (const item of cfg.suffixes) {
+      const candidate = base.includes(item.suffix.toLowerCase()) ? joinedPrefix : `${joinedPrefix} ${item.suffix}`;
+      push(
+        candidate,
+        1600 - generated.length * 8,
+        prefix === 'best' || prefix === 'top' || prefix === 'rekomendasi' ? 'Medium' : 'Low',
+        item.intent,
+      );
     }
   }
-  for (const angle of forumAngles) {
-    generated.push({
-      keyword: angle,
-      volume: 900 - generated.length * 3,
-      competition: 'Low',
-      intent: 'Forum/community modifier increases chance of discussion pages.',
-    });
+  for (const angle of cfg.forums(base)) {
+    push(
+      angle,
+      900 - generated.length * 3,
+      'Low',
+      'Forum/community modifier increases chance of discussion pages.',
+    );
   }
 
   return generated.map((item) => ({ ...item, volume: Math.max(20, item.volume) }));
@@ -227,6 +397,15 @@ function platformForUrl(url: string) {
     const host = new URL(url).hostname.replace(/^www\./, '').toLowerCase();
     if (host.includes('reddit.com')) return 'Reddit';
     if (host.includes('quora.com')) return 'Quora';
+    if (host.includes('kaskus.co.id')) return 'Kaskus';
+    if (host.includes('bersosial.com')) return 'Bersosial';
+    if (host === 'ads.id' || host.endsWith('.ads.id')) return 'Ads.id';
+    if (host.includes('diskusiwebhosting.com')) return 'DiskusiWebHosting';
+    if (host.includes('lowyat.net')) return 'Lowyat';
+    if (host.includes('gutefrage.net')) return 'gutefrage';
+    if (host.includes('chiebukuro.yahoo.co.jp')) return 'Yahoo Chiebukuro';
+    if (host.includes('okwave.jp')) return 'OKWAVE';
+    if (host.includes('forocoches.com')) return 'ForoCoches';
     if (host.includes('community.hubspot.com')) return 'HubSpot';
     if (host.includes('indiehackers.com')) return 'Indie Hackers';
     if (host.includes('stack')) return 'Stack Exchange';
@@ -238,29 +417,30 @@ function platformForUrl(url: string) {
   }
 }
 
-const SEARCH_OR_NON_THREAD_RE = /google\.[a-z.]+\/search|bing\.com\/search|search\.yahoo\.com|duckduckgo\.com\/|quora\.com\/search|indiehackers\.com\/search|community\.hubspot\.com\/t5\/forums\/searchpage|\/(?:search|searchpage)(?:[/?#]|$)/i;
-const CLOSED_THREAD_HTML_RE = /this topic was automatically closed|this topic has been closed|this topic is closed|comments are closed|commenting has been closed|this thread is closed|this thread has been locked|locked for new replies|no longer accepting (?:new )?(?:replies|comments|answers)|not open for further replies|this question has been closed|this post is archived|<i[^>]*fa-lock[^>]*><\/i>\s*closed|wpforo-topic-closed|"closed"\s*:\s*true|"archived"\s*:\s*true/i;
+const GOOGLE_REDIRECT_URL_RE = /^https?:\/\/(?:[a-z0-9-]+\.)*google\.[a-z.]+\/(?:goto|url|aclk)(?:[/?#]|$)/i;
+const SEARCH_OR_NON_THREAD_RE = /google\.[a-z.]+\/search|bing\.com\/search|search\.yahoo\.com|duckduckgo\.com\/|quora\.com\/search|indiehackers\.com\/search|kaskus\.co\.id\/(?:search|product)|fjb\.kaskus\.co\.id|community\.hubspot\.com\/t5\/forums\/searchpage|\/(?:search|searchpage)(?:[/?#]|$)/i;
+const CLOSED_THREAD_HTML_RE = /this topic was automatically closed|this topic has been closed|this topic is closed|comments are closed|commenting has been closed|this thread is closed|this thread has been locked|locked for new replies|no longer accepting (?:new )?(?:replies|comments|answers)|not open for further replies|this question has been closed|this post is archived|topik ini telah ditutup|diskusi ini sudah ditutup|komentar telah ditutup|thread ini telah ditutup|<i[^>]*fa-lock[^>]*><\/i>\s*closed|wpforo-topic-closed|"closed"\s*:\s*true|"archived"\s*:\s*true/i;
 
 function isForumUrl(url: string) {
   const low = url.toLowerCase();
   // Reddit is hard-excluded from all client-facing surfaces.
   if (low.includes('reddit.com')) return false;
+  // A Google redirect wrapper is not an orderable discussion URL.
+  if (GOOGLE_REDIRECT_URL_RE.test(low)) return false;
   // Never accept search-result pages or non-thread directories
   if (SEARCH_OR_NON_THREAD_RE.test(low)) return false;
   try {
     const parsed = new URL(url);
     if (!parsed.pathname || parsed.pathname === '/') return false;
-  } catch {
-    return false;
-  }
-  if (FORUM_HOSTS.some((host) => low.includes(host))) return true;
-  if (FORUM_PATH_RE.test(low)) return true;
-  try {
-    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    if (FORUM_HOSTS.some((entry) => (entry.endsWith('.') ? host.includes(entry) : host === entry || host.endsWith(`.${entry}`)))) {
+      return true;
+    }
+    if (FORUM_PATH_RE.test(low)) return true;
     if (FORUM_SUBDOMAIN_RE.test(host)) return true;
     if (FORUM_HOST_HINT_RE.test(host)) return true;
   } catch {
-    // ignore unparseable URLs
+    return false;
   }
   return false;
 }
@@ -373,7 +553,7 @@ async function providerHealthCheck() {
   }
 
   if (google.status === 'ok') {
-    const result = await googleSearch('crm software')
+    const result = await googleSearch('crm software', SEARCH_MARKETS[0])
       .then((data) => ({ count: data?.items?.length || 0 }))
       .catch((error) => ({ health_error: (error as Error).message }));
     if ('health_error' in result) {
@@ -386,7 +566,7 @@ async function providerHealthCheck() {
   }
 
   if (serpapi.status === 'ok') {
-    const result = await serpApiSearch('crm software')
+    const result = await serpApiSearch('crm software', SEARCH_MARKETS[0])
       .then((data) => ({ count: data?.organic_results?.length || 0, error: data?.error }))
       .catch((error) => ({ health_error: (error as Error).message }));
     if ('health_error' in result) {
@@ -455,7 +635,10 @@ async function dataForSeoGet<T>(path: string): Promise<DataForSeoResponse<T> | n
 
 function mapDataForSeoSerpItems(items: DataForSeoSerpItem[] = []): SerpResult[] {
   return items
-    .filter((item) => item.url && (!item.type || item.type === 'organic'))
+    .filter((item) => {
+      const url = String(item?.url || '');
+      return url && (!item?.type || item.type === 'organic') && !GOOGLE_REDIRECT_URL_RE.test(url);
+    })
     .sort((a, b) => (a.rank_group || 999) - (b.rank_group || 999))
     .slice(0, 10)
     .map((item) => {
@@ -473,26 +656,32 @@ function mapDataForSeoSerpItems(items: DataForSeoSerpItem[] = []): SerpResult[] 
     });
 }
 
-async function dataForSeoTop10(keyword: string): Promise<SerpResult[] | null> {
+async function dataForSeoTop10(keyword: string, market: SearchMarket): Promise<SerpResult[] | null> {
   const data = await dataForSeoPost<{ items?: DataForSeoSerpItem[] }>(
     'serp/google/organic/live/advanced',
     [{
       keyword,
-      location_code: 2840,
-      language_code: 'en',
+      location_code: market.locationCode,
+      language_code: market.languageCode,
+      se_domain: market.seDomain,
       depth: 10,
+      // DataForSEO may return Google /goto wrappers by default. Resolve them
+      // server-side before forum classification and live-thread validation.
+      resolve_goto_urls: true,
     }]
   ).catch((error) => {
     console.error('dataforseo_top10_failed', (error as Error).message);
     return null;
   });
   const items = data?.tasks?.[0]?.result?.[0]?.items || [];
-  return items.length ? mapDataForSeoSerpItems(items) : null;
+  const mapped = mapDataForSeoSerpItems(items);
+  return mapped.length ? mapped : null;
 }
 
 // ---- AI / Google visibility (GEO) citation check ----
 type CitationResult = {
   keyword: string;
+  language: string;
   brand: string | null;
   domain: string | null;
   google_organic: { found: boolean; position: number | null; url: string | null };
@@ -513,13 +702,14 @@ function normHost(value: string): string {
 // Given a keyword + brand/domain, check whether the brand is visible in Google's
 // organic top 10 AND in Google's AI Overview (an LLM-generated answer) for that
 // query. Uses the same DataForSEO live SERP call as dataForSeoTop10.
-async function checkCitation(keyword: string, brand: string, domain: string): Promise<CitationResult> {
+async function checkCitation(keyword: string, brand: string, domain: string, market: SearchMarket): Promise<CitationResult> {
   const checked_at = new Date().toISOString();
   const brandNorm = brand.trim().toLowerCase();
   const brandSlug = brandNorm.replace(/\s+/g, '');
   const domainNorm = domain ? normHost(domain) : '';
   const result: CitationResult = {
     keyword,
+    language: market.code,
     brand: brand || null,
     domain: domain || null,
     google_organic: { found: false, position: null, url: null },
@@ -530,7 +720,14 @@ async function checkCitation(keyword: string, brand: string, domain: string): Pr
 
   const data = await dataForSeoPost<{ items?: DataForSeoSerpItem[] }>(
     'serp/google/organic/live/advanced',
-    [{ keyword, location_code: 2840, language_code: 'en', depth: 10 }]
+    [{
+      keyword,
+      location_code: market.locationCode,
+      language_code: market.languageCode,
+      se_domain: market.seDomain,
+      depth: 10,
+      resolve_goto_urls: true,
+    }]
   ).catch((error) => {
     console.error('citation_check_failed', (error as Error).message);
     return null;
@@ -542,6 +739,7 @@ async function checkCitation(keyword: string, brand: string, domain: string): Pr
   for (const item of items) {
     if (item?.type !== 'organic') continue;
     const url = String(item.url || '');
+    if (!url || GOOGLE_REDIRECT_URL_RE.test(url)) continue;
     let host = '';
     try { host = new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch { host = ''; }
     const haystack = `${String(item.title || '')} ${String(item.description || '')} ${url}`.toLowerCase();
@@ -566,17 +764,17 @@ async function checkCitation(keyword: string, brand: string, domain: string): Pr
   return result;
 }
 
-async function dataForSeoKeywordIdeas(seed: string): Promise<KeywordIdea[] | null> {
-  const labsIdeas = await dataForSeoLabsKeywordIdeas(seed);
+async function dataForSeoKeywordIdeas(seed: string, market: SearchMarket): Promise<KeywordIdea[] | null> {
+  const labsIdeas = await dataForSeoLabsKeywordIdeas(seed, market);
   if (labsIdeas?.length) return labsIdeas;
 
-  const keywords = candidateKeywords(seed).slice(0, 100);
+  const keywords = candidateKeywords(seed, market.code).slice(0, 100);
   const volumeData = await dataForSeoPost<DataForSeoKeywordItem>(
     'keywords_data/google_ads/search_volume/live',
     [{
       keywords,
-      location_code: 2840,
-      language_code: 'en',
+      location_code: market.locationCode,
+      language_code: market.languageCode,
     }]
   ).catch((error) => {
     console.error('dataforseo_keyword_volume_failed', (error as Error).message);
@@ -595,7 +793,7 @@ async function dataForSeoKeywordIdeas(seed: string): Promise<KeywordIdea[] | nul
     const volume = Math.max(0, Number(volumeRow?.search_volume || 0));
     const competitionIndex = Number(volumeRow?.competition_index ?? 50);
     const competition: 'Low' | 'Medium' | 'High' = competitionIndex <= 35 ? 'Low' : competitionIndex <= 70 ? 'Medium' : 'High';
-    const forumModifier = /forum|reddit|quora|community|discussion/i.test(keyword) ? 900 : 0;
+    const forumModifier = FORUM_KEYWORD_MODIFIER_RE.test(keyword) ? 900 : 0;
     const score = volume + forumModifier - (competitionIndex * 8);
 
     analyzed.push({
@@ -612,13 +810,13 @@ async function dataForSeoKeywordIdeas(seed: string): Promise<KeywordIdea[] | nul
     .map(({ keyword, volume, competition, intent }) => ({ keyword, volume, competition, intent }));
 }
 
-async function dataForSeoLabsKeywordIdeas(seed: string): Promise<KeywordIdea[] | null> {
+async function dataForSeoLabsKeywordIdeas(seed: string, market: SearchMarket): Promise<KeywordIdea[] | null> {
   const data = await dataForSeoPost<DataForSeoLabsKeywordItem>(
     'dataforseo_labs/google/keyword_suggestions/live',
     [{
       keyword: seed,
-      location_code: 2840,
-      language_name: 'English',
+      location_code: market.locationCode,
+      language_code: market.languageCode,
       include_seed_keyword: true,
       include_serp_info: true,
       limit: 100,
@@ -643,7 +841,7 @@ async function dataForSeoLabsKeywordIdeas(seed: string): Promise<KeywordIdea[] |
         : competitionLevel.includes('high') || competitionScore >= 0.7
           ? 'High'
           : 'Medium';
-      const forumModifier = /forum|reddit|quora|community|discussion/i.test(keyword) ? 900 : 0;
+      const forumModifier = FORUM_KEYWORD_MODIFIER_RE.test(keyword) ? 900 : 0;
       const score = volume + forumModifier - (competitionScore * 700) - (difficulty * 12);
 
       return {
@@ -661,7 +859,7 @@ async function dataForSeoLabsKeywordIdeas(seed: string): Promise<KeywordIdea[] |
     .map(({ keyword, volume, competition, intent }) => ({ keyword, volume, competition, intent }));
 }
 
-async function googleSearch(keyword: string): Promise<GoogleSearchResponse | null> {
+async function googleSearch(keyword: string, market: SearchMarket = SEARCH_MARKETS[0]): Promise<GoogleSearchResponse | null> {
   const key = Deno.env.get('GOOGLE_SEARCH_API_KEY');
   const cx = Deno.env.get('GOOGLE_SEARCH_CX');
   if (!key || !cx) return null;
@@ -671,6 +869,9 @@ async function googleSearch(keyword: string): Promise<GoogleSearchResponse | nul
   url.searchParams.set('cx', cx);
   url.searchParams.set('q', keyword);
   url.searchParams.set('num', '10');
+  url.searchParams.set('hl', market.languageCode);
+  url.searchParams.set('gl', market.gl);
+  if (market.lr) url.searchParams.set('lr', market.lr);
 
   const r = await fetch(url);
   const data = await r.json().catch(() => ({}));
@@ -703,16 +904,17 @@ function mapGoogleResults(data: GoogleSearchResponse): SerpResult[] {
   });
 }
 
-async function googleTop10(keyword: string): Promise<SerpResult[] | null> {
-  const data = await googleSearch(keyword).catch((error) => {
+async function googleTop10(keyword: string, market: SearchMarket): Promise<SerpResult[] | null> {
+  const data = await googleSearch(keyword, market).catch((error) => {
     console.error('google_top10_failed', (error as Error).message);
     return null;
   });
   if (!data) return null;
-  return mapGoogleResults(data);
+  const mapped = mapGoogleResults(data);
+  return mapped.length ? mapped : null;
 }
 
-async function serpApiSearch(keyword: string): Promise<SerpApiSearchResponse | null> {
+async function serpApiSearch(keyword: string, market: SearchMarket = SEARCH_MARKETS[0]): Promise<SerpApiSearchResponse | null> {
   const apiKey = Deno.env.get('SERPAPI_API_KEY');
   if (!apiKey) return null;
 
@@ -720,8 +922,8 @@ async function serpApiSearch(keyword: string): Promise<SerpApiSearchResponse | n
   url.searchParams.set('engine', 'google');
   url.searchParams.set('q', keyword);
   url.searchParams.set('api_key', apiKey);
-  url.searchParams.set('hl', 'en');
-  url.searchParams.set('gl', 'us');
+  url.searchParams.set('hl', market.languageCode);
+  url.searchParams.set('gl', market.gl);
   url.searchParams.set('num', '10');
 
   const r = await fetch(url);
@@ -755,8 +957,8 @@ function mapSerpApiResults(data: SerpApiSearchResponse): SerpResult[] {
     });
 }
 
-async function serpApiTop10(keyword: string): Promise<SerpResult[] | null> {
-  const data = await serpApiSearch(keyword).catch((error) => {
+async function serpApiTop10(keyword: string, market: SearchMarket): Promise<SerpResult[] | null> {
+  const data = await serpApiSearch(keyword, market).catch((error) => {
     console.error('serpapi_top10_failed', (error as Error).message);
     return null;
   });
@@ -765,12 +967,12 @@ async function serpApiTop10(keyword: string): Promise<SerpResult[] | null> {
   return results.length ? results : null;
 }
 
-async function googleKeywordIdeas(seed: string): Promise<KeywordIdea[] | null> {
-  const keywords = candidateKeywords(seed).slice(0, 30);
+async function googleKeywordIdeas(seed: string, market: SearchMarket): Promise<KeywordIdea[] | null> {
+  const keywords = candidateKeywords(seed, market.code).slice(0, 30);
   const analyzed: Array<KeywordIdea & { score: number }> = [];
 
   for (const keyword of keywords) {
-    const data = await googleSearch(keyword).catch((error) => {
+    const data = await googleSearch(keyword, market).catch((error) => {
       console.error('google_keyword_failed', (error as Error).message);
       return null;
     });
@@ -831,6 +1033,7 @@ Deno.serve(async (req: Request) => {
     if (body?.health === 'providers') {
       return json(await providerHealthCheck());
     }
+    const market = resolveSearchMarket(body?.language);
     if (body?.citation_check) {
       const checkKeyword = String(body?.keyword || '').trim();
       if (!checkKeyword) return json({ error: 'keyword required' }, 400);
@@ -838,6 +1041,7 @@ Deno.serve(async (req: Request) => {
         checkKeyword,
         String(body?.brand || '').trim(),
         String(body?.domain || '').trim(),
+        market,
       ));
     }
     const seed = String(body?.seed || '').trim();
@@ -845,18 +1049,20 @@ Deno.serve(async (req: Request) => {
     if (!seed && !keyword) return json({ error: 'seed or keyword required' }, 400);
 
     if (!keyword) {
-      const dataForSeoIdeas = await dataForSeoKeywordIdeas(seed);
+      const dataForSeoIdeas = await dataForSeoKeywordIdeas(seed, market);
       if (dataForSeoIdeas) {
         return json({
           keyword_ideas: dataForSeoIdeas,
+          language: market.code,
           provider: 'live_keyword_data',
           provider_notice: null,
         });
       }
 
-      const googleIdeas = await googleKeywordIdeas(seed);
+      const googleIdeas = await googleKeywordIdeas(seed, market);
       return json({
-        keyword_ideas: googleIdeas || buildKeywordIdeas(seed),
+        keyword_ideas: googleIdeas || buildKeywordIdeas(seed, market.code),
+        language: market.code,
         provider: googleIdeas ? 'live_keyword_data' : 'heuristic_keyword_model',
         provider_notice: googleIdeas
           ? null
@@ -864,32 +1070,35 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const dataForSeoResults = await dataForSeoTop10(keyword);
+    const dataForSeoResults = await dataForSeoTop10(keyword, market);
     if (dataForSeoResults) {
       return json({
         serp_results: await filterLiveForumResults(dataForSeoResults),
         provider: 'live_serp',
         keyword,
+        language: market.code,
         provider_notice: null,
       });
     }
 
-    const googleResults = await googleTop10(keyword);
+    const googleResults = await googleTop10(keyword, market);
     if (googleResults) {
       return json({
         serp_results: await filterLiveForumResults(googleResults),
         provider: 'live_serp',
         keyword,
+        language: market.code,
         provider_notice: null,
       });
     }
 
-    const serpApiResults = await serpApiTop10(keyword);
+    const serpApiResults = await serpApiTop10(keyword, market);
     if (serpApiResults) {
       return json({
         serp_results: await filterLiveForumResults(serpApiResults),
         provider: 'live_serp',
         keyword,
+        language: market.code,
         provider_notice: null,
       });
     }
@@ -898,6 +1107,7 @@ Deno.serve(async (req: Request) => {
       serp_results: [],
       provider: 'unavailable',
       keyword,
+      language: market.code,
       provider_notice: 'Live Google SERP access is temporarily unavailable right now. Please add direct forum thread URLs via New Order.',
     });
   } catch (e) {

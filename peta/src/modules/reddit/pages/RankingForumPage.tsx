@@ -1,5 +1,5 @@
 import { spath } from '../lib/path';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
@@ -12,6 +12,7 @@ import {
   Edit3,
   ExternalLink,
   Eye,
+  Globe,
   Link as LinkIcon,
   Loader2,
   RefreshCcw,
@@ -28,6 +29,13 @@ import { useRedditCredits } from '../hooks/useRedditCredits';
 import { useRedditOrders } from '../hooks/useRedditOrders';
 import { checkAiVisibility, formatUSD, generateForumComment, getRankingForumResults, getRankingKeywordIdeas, getStraightPricing, isInvalidOrSearchForumUrl } from '../lib/api';
 import type { AiVisibilityResult, RankingForumResult, RankingKeywordIdea, StraightPricingRow } from '../lib/api';
+import {
+  RANKING_LANGUAGES,
+  buildLocalizedKeywordIdeas,
+  getRankingLanguageOption,
+  normalizeRankingLanguage,
+  selectKeywordsToScan,
+} from '../lib/rankingLanguages';
 
 type KeywordIdea = RankingKeywordIdea;
 type ForumResult = RankingForumResult;
@@ -51,12 +59,14 @@ type StepId = 'seed' | 'forums' | 'comment' | 'review';
 
 type RankingDraft = {
   seed: string;
+  language?: string;
   brand: string;
   domain: string;
   forumScans: KeywordForumScan[];
   selectedForumUrls: SelectedForumUrl[];
   keywordProvider: string;
   ideasCount: number;
+  scanUnavailable: boolean;
   wantsSuggestion: boolean | null;
   mentionMode: 'plain' | 'link';
   commentText: string;
@@ -64,11 +74,11 @@ type RankingDraft = {
   step: StepId;
 };
 
-const SEED_EXAMPLES = ['crm software', 'ai writing tool', 'email marketing', 'project management'];
 const RANKING_DRAFT_KEY = 'straight:ranking-forum:draft:v3';
 const FORUM_COMMENT_PRICE_CENTS = 500;
 const SUGGESTED_COMMENT_PRICE_CENTS = 550;
 const TOP_KEYWORDS_TO_SCAN = 20;
+const SERP_SCAN_CONCURRENCY = 10;
 
 const STEPS: Array<{ id: StepId; label: string }> = [
   { id: 'seed', label: 'Seed' },
@@ -94,28 +104,37 @@ export function RankingForumPage() {
   const { createForumCommentOrdersBulkAsync, isCreatingForumCommentOrdersBulk } = useRedditOrders();
   const [initialDraft] = useState<Partial<RankingDraft> | null>(() => readRankingDraft());
   const [seed, setSeed] = useState(initialDraft?.seed || '');
+  const [language, setLanguage] = useState<string>(() => normalizeRankingLanguage(initialDraft?.language));
   const [brand, setBrand] = useState(initialDraft?.brand || '');
   const [domain, setDomain] = useState(initialDraft?.domain || '');
   const [loading, setLoading] = useState(false);
   const [serpLoading, setSerpLoading] = useState(false);
+  const [scanProgress, setScanProgress] = useState<{ done: number; total: number }>({ done: 0, total: 0 });
+  const scanRunRef = useRef(0);
+  const selectedLanguage = getRankingLanguageOption(language);
   const [forumScans, setForumScans] = useState<KeywordForumScan[]>(() =>
     Array.isArray(initialDraft?.forumScans)
       ? initialDraft.forumScans
           .map((scan) => ({
             ...scan,
-            results: Array.isArray(scan.results) ? scan.results.filter((r) => !isInvalidOrSearchForumUrl(r.url)) : [],
+            results: Array.isArray(scan.results) ? scan.results.filter((r) => r.eligible && !isInvalidOrSearchForumUrl(r.url)) : [],
           }))
           .filter((scan) => scan.results.length > 0)
       : []
   );
-  const [selectedForumUrls, setSelectedForumUrls] = useState<SelectedForumUrl[]>(() =>
-    Array.isArray(initialDraft?.selectedForumUrls)
-      ? initialDraft.selectedForumUrls.filter((item) => !isInvalidOrSearchForumUrl(item.url))
-      : []
-  );
+  const [selectedForumUrls, setSelectedForumUrls] = useState<SelectedForumUrl[]>(() => {
+    if (!Array.isArray(initialDraft?.selectedForumUrls) || !Array.isArray(initialDraft?.forumScans)) return [];
+    const eligibleUrls = new Set(
+      initialDraft.forumScans.flatMap((scan) => (Array.isArray(scan.results) ? scan.results : []))
+        .filter((result) => result.eligible)
+        .map((result) => result.url)
+    );
+    return initialDraft.selectedForumUrls.filter((item) => eligibleUrls.has(item.url) && !isInvalidOrSearchForumUrl(item.url));
+  });
   const [keywordProvider, setKeywordProvider] = useState(initialDraft?.keywordProvider || '');
   const [ideasCount, setIdeasCount] = useState(initialDraft?.ideasCount || 0);
   const [notice, setNotice] = useState('');
+  const [scanUnavailable, setScanUnavailable] = useState(initialDraft?.scanUnavailable ?? false);
   const [step, setStep] = useState<StepId>(initialDraft?.step || 'seed');
   const [wantsSuggestion, setWantsSuggestion] = useState<boolean | null>(initialDraft?.wantsSuggestion ?? null);
   const [mentionMode, setMentionMode] = useState<'plain' | 'link'>(initialDraft?.mentionMode || 'plain');
@@ -158,11 +177,11 @@ export function RankingForumPage() {
 
   useEffect(() => {
     const draft: RankingDraft = {
-      seed, brand, domain, forumScans, selectedForumUrls, keywordProvider, ideasCount,
-      wantsSuggestion, mentionMode, commentText, drafts, step,
+      seed, language, brand, domain, forumScans, selectedForumUrls, keywordProvider, ideasCount,
+      scanUnavailable, wantsSuggestion, mentionMode, commentText, drafts, step,
     };
     window.localStorage.setItem(RANKING_DRAFT_KEY, JSON.stringify(draft));
-  }, [seed, brand, domain, forumScans, selectedForumUrls, keywordProvider, ideasCount, wantsSuggestion, mentionMode, commentText, drafts, step]);
+  }, [seed, language, brand, domain, forumScans, selectedForumUrls, keywordProvider, ideasCount, scanUnavailable, wantsSuggestion, mentionMode, commentText, drafts, step]);
 
   // Load admin pricing once on mount (falls back to defaults if unavailable).
   useEffect(() => {
@@ -175,94 +194,127 @@ export function RankingForumPage() {
     if (!brand.trim() && !domain.trim()) return;
     if (!primaryKeyword.trim()) return;
     let cancelled = false;
-    checkAiVisibility({ keyword: primaryKeyword, brand: brand || null, domain: domain || null })
+    checkAiVisibility({ keyword: primaryKeyword, brand: brand || null, domain: domain || null, language })
       .then((res) => { if (!cancelled) setBaseline(res); })
       .catch(() => { if (!cancelled) setBaseline(null); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+  }, [step, language]);
 
   // Merged discovery: extract keyword ideas, then auto-scan the top keywords and
-  // keep only the ones whose Google top-10 actually contains a forum page.
-  const scanForumsForIdeas = async (ideas: KeywordIdea[]) => {
-    const top = [...ideas].sort((a, b) => b.volume - a.volume).slice(0, TOP_KEYWORDS_TO_SCAN);
+  // stream results progressively as each keyword completes.
+  const scanForumsForIdeas = async (ideas: KeywordIdea[], activeSeed: string, activeLang: string, runId: number) => {
+    const top = selectKeywordsToScan(ideas, activeSeed, activeLang, TOP_KEYWORDS_TO_SCAN);
     setSerpLoading(true);
+    setScanProgress({ done: 0, total: top.length });
     try {
-      const scans = await Promise.all(top.map(async (idea) => {
-        try {
-          const data = await getRankingForumResults(idea.keyword);
-          return {
-            keyword: idea.keyword,
-            volume: idea.volume,
-            provider: data.provider,
-            providerNotice: data.provider_notice,
-            results: data.provider === 'fallback_top10'
-              ? []
-              : data.serp_results.filter((r) => r.eligible && !isInvalidOrSearchForumUrl(r.url)),
-          } as KeywordForumScan;
-        } catch {
-          return {
-            keyword: idea.keyword,
-            volume: idea.volume,
-            provider: 'unavailable',
-            providerNotice: 'Live SERP lookup failed for this keyword.',
-            results: [],
-          } as KeywordForumScan;
-        }
-      }));
+      const scans: KeywordForumScan[] = [];
+      for (let i = 0; i < top.length; i += SERP_SCAN_CONCURRENCY) {
+        if (scanRunRef.current !== runId) return;
+        const batch = top.slice(i, i + SERP_SCAN_CONCURRENCY);
+        const batchResults = await Promise.all(batch.map(async (idea) => {
+          let scan: KeywordForumScan;
+          try {
+            const data = await getRankingForumResults(idea.keyword, activeLang);
+            scan = {
+              keyword: idea.keyword,
+              volume: idea.volume,
+              provider: data.provider,
+              providerNotice: data.provider_notice,
+              results: data.serp_results.filter((r) => r.eligible && !isInvalidOrSearchForumUrl(r.url)),
+            };
+          } catch {
+            scan = {
+              keyword: idea.keyword,
+              volume: idea.volume,
+              provider: 'unavailable',
+              providerNotice: 'Live SERP lookup failed for this keyword.',
+              results: [],
+            };
+          }
+          if (scanRunRef.current === runId) {
+            setScanProgress((prev) => ({ done: Math.min(prev.total, prev.done + 1), total: prev.total }));
+            if (scan.results.length > 0) {
+              setForumScans((prev) => (prev.some((s) => s.keyword === scan.keyword) ? prev : [...prev, scan]));
+            }
+          }
+          return scan;
+        }));
+        scans.push(...batchResults);
+      }
+      if (scanRunRef.current !== runId) return;
       const withForums = scans.filter((s) => s.results.length > 0);
+      const unavailable = scans.length > 0 && scans.every((s) => s.provider === 'unavailable');
+      const forumNotice = withForums.find((s) => s.providerNotice)?.providerNotice;
+      const anyNotice = scans.find((s) => s.providerNotice)?.providerNotice;
       setForumScans(withForums);
-      const providerNotice = scans.find((s) => s.providerNotice)?.providerNotice;
-      if (!withForums.length) {
-        setNotice(providerNotice || 'No live open forum threads found in the top 10 for these keywords right now. Try another seed or place an order with a direct forum URL via New Order.');
-      } else if (providerNotice || withForums.some((s) => s.provider === 'fallback_top10' || s.provider === 'local_fallback' || s.provider === 'unavailable')) {
-        setNotice(providerNotice || 'Live Google SERP access is limited right now. Verify each thread URL before ordering.');
+      setScanUnavailable(unavailable);
+      if (unavailable) {
+        setNotice(anyNotice || 'Live Google SERP scan is temporarily unavailable. Rescan in a moment or place an order with a direct forum URL via New Order.');
+      } else if (!withForums.length) {
+        const langLabel = getRankingLanguageOption(activeLang).label;
+        setNotice(`No live open forum threads found in Google (${langLabel}) top 10 for these keywords right now. Try another seed/language or place an order with a direct forum URL via New Order.`);
+      } else if (forumNotice || withForums.some((s) => s.provider === 'fallback_top10' || s.provider === 'local_fallback' || s.provider === 'unavailable')) {
+        setNotice(forumNotice || 'Live Google SERP access is limited right now. Verify each thread URL before ordering.');
       }
     } finally {
-      setSerpLoading(false);
+      if (scanRunRef.current === runId) {
+        setSerpLoading(false);
+      }
     }
   };
 
-  const runAnalysis = async () => {
-    if (!seed.trim()) return;
+  const runAnalysis = async (targetLanguage?: string) => {
+    const activeSeed = seed.trim();
+    if (!activeSeed) return;
+    const activeLang = normalizeRankingLanguage(targetLanguage ?? language);
+    const runId = ++scanRunRef.current;
+    setLanguage(activeLang);
     setLoading(true);
     setForumScans([]);
+    setScanUnavailable(false);
     setSelectedForumUrls([]);
     setDrafts({});
     setBaseline(null);
     setNotice('');
-    let ideas: KeywordIdea[] = [];
+    let ideas: KeywordIdea[];
     try {
-      const data = await getRankingKeywordIdeas(seed.trim());
-      ideas = ensureManyKeywordIdeas(seed.trim(), data.keyword_ideas);
+      const data = await getRankingKeywordIdeas(activeSeed, activeLang);
+      if (scanRunRef.current !== runId) return;
+      ideas = Array.isArray(data.keyword_ideas) && data.keyword_ideas.length > 0
+        ? data.keyword_ideas
+        : buildLocalizedKeywordIdeas(activeSeed, activeLang);
       setKeywordProvider(data.provider);
       if (data.provider_notice || data.provider === 'heuristic_keyword_model') {
         setNotice(data.provider_notice || 'Live keyword data is unavailable right now, so these are estimated previews.');
       }
     } catch {
-      ideas = buildKeywordIdeas(seed);
+      if (scanRunRef.current !== runId) return;
+      ideas = buildLocalizedKeywordIdeas(activeSeed, activeLang);
       setKeywordProvider('local_fallback');
       setNotice('Live keyword analysis is unavailable right now, showing a local estimate.');
     }
     setIdeasCount(ideas.length);
     setLoading(false);
     setStep('forums');
-    await scanForumsForIdeas(ideas);
+    await scanForumsForIdeas(ideas, activeSeed, activeLang, runId);
   };
 
   const rescan = async () => {
     if (!seed.trim()) return;
     setSelectedForumUrls([]);
     setDrafts({});
-    await runAnalysis();
+    await runAnalysis(language);
   };
 
   const resetDraft = () => {
+    scanRunRef.current += 1;
     window.localStorage.removeItem(RANKING_DRAFT_KEY);
-    setSeed(''); setBrand(''); setDomain('');
-    setForumScans([]); setSelectedForumUrls([]); setKeywordProvider(''); setIdeasCount(0);
+    setSeed(''); setLanguage('en'); setBrand(''); setDomain('');
+    setForumScans([]); setSelectedForumUrls([]); setKeywordProvider(''); setIdeasCount(0); setScanUnavailable(false);
     setWantsSuggestion(null); setMentionMode('plain'); setCommentText(''); setDrafts({});
     setBaseline(null); setStep('seed'); setNotice('');
+    setLoading(false); setSerpLoading(false);
   };
 
   const goBack = () => {
@@ -317,6 +369,7 @@ export function RankingForumPage() {
       brandDomain: domain.trim() || null,
       mentionMode,
       extraInstructions: null,
+      language,
     });
     return res.comment;
   };
@@ -359,9 +412,12 @@ export function RankingForumPage() {
 
   const placeOrders = async () => {
     if (!selectedForumUrls.length || !commentReady) return;
-    const badUrl = selectedForumUrls.find((t) => isInvalidOrSearchForumUrl(t.url));
+    const eligibleUrls = new Set(
+      forumScans.flatMap((scan) => scan.results).filter((result) => result.eligible).map((result) => result.url)
+    );
+    const badUrl = selectedForumUrls.find((t) => !eligibleUrls.has(t.url) || isInvalidOrSearchForumUrl(t.url));
     if (badUrl) {
-      toast.error(`Search-page or invalid URL cannot be ordered: ${badUrl.url}`);
+      toast.error(`This queue contains an invalid or no-longer-eligible URL: ${badUrl.url}. Rescan before ordering.`);
       return;
     }
     setSubmittingOrders(true);
@@ -390,6 +446,7 @@ export function RankingForumPage() {
           sourceKeyword: target.keyword || primaryKeyword || null,
           notes: [
             'bulk_source=ranking_forum',
+            `search_language=${selectedLanguage.code}`,
             `bulk_target_title=${target.title}`,
             wantsSuggestion ? 'comment=ai_unique_per_page' : 'comment=client_guideline_unique_per_thread',
           ].join('\n'),
@@ -400,8 +457,8 @@ export function RankingForumPage() {
       window.localStorage.removeItem(RANKING_DRAFT_KEY);
       toast.success(`${orders.length} comment order${orders.length === 1 ? '' : 's'} placed.`);
       setShowSuccess(true);
-    } catch (err: any) {
-      const msg = err?.message || (typeof err === 'string' ? err : 'Failed to create bulk comment orders');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : (typeof err === 'string' ? err : 'Failed to create bulk comment orders');
       toast.error(msg);
     } finally {
       await refetchBalance();
@@ -474,29 +531,55 @@ export function RankingForumPage() {
         {/* STEP: SEED */}
         {step === 'seed' && (
           <section className="bg-white rounded-2xl ring-1 ring-slate-200 p-6 md:p-8">
-            <label className="block text-sm font-semibold text-slate-900 mb-2">Topic, product category, or seed keyword</label>
-            <div className="flex flex-col md:flex-row gap-3">
-              <div className="relative flex-1">
-                <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  value={seed}
-                  onChange={(e) => setSeed(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') runAnalysis(); }}
-                  placeholder="Example: SEO content, CRM software, AI writing tool..."
-                  className="w-full pl-11 pr-4 py-3 rounded-lg ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500 text-slate-900"
-                />
+            <div className="flex flex-col md:flex-row md:items-end gap-3">
+              <div className="flex-1">
+                <label htmlFor="ranking-seed-input" className="block text-sm font-semibold text-slate-900 mb-2">
+                  Topic, product category, or seed keyword
+                </label>
+                <div className="relative">
+                  <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    id="ranking-seed-input"
+                    value={seed}
+                    onChange={(e) => setSeed(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') void runAnalysis(); }}
+                    placeholder={selectedLanguage.placeholder}
+                    className="w-full pl-11 pr-4 py-3 rounded-lg ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500 text-slate-900"
+                  />
+                </div>
+              </div>
+              <div className="md:w-60">
+                <label htmlFor="ranking-language-select" className="block text-sm font-semibold text-slate-900 mb-2">
+                  Language
+                </label>
+                <div className="relative">
+                  <Globe size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <select
+                    id="ranking-language-select"
+                    aria-label="Search language"
+                    value={language}
+                    onChange={(e) => setLanguage(normalizeRankingLanguage(e.target.value))}
+                    className="w-full min-h-[48px] pl-10 pr-8 py-3 rounded-lg ring-1 ring-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium text-slate-900 cursor-pointer"
+                  >
+                    {RANKING_LANGUAGES.map((item) => (
+                      <option key={item.code} value={item.code}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <button
-                onClick={runAnalysis}
+                onClick={() => void runAnalysis()}
                 disabled={!seed.trim() || loading}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-orange-500 hover:bg-orange-600 disabled:bg-slate-200 disabled:text-slate-400 text-white font-semibold"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[48px] rounded-lg bg-orange-500 hover:bg-orange-600 disabled:bg-slate-200 disabled:text-slate-400 text-white font-semibold shrink-0"
               >
                 {loading ? <Loader2 size={16} className="animate-spin" /> : <Target size={16} />}
                 Find forum opportunities
               </button>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              {SEED_EXAMPLES.map((example) => (
+              {selectedLanguage.seedExamples.map((example) => (
                 <button key={example} onClick={() => setSeed(example)} className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">
                   {example}
                 </button>
@@ -518,7 +601,7 @@ export function RankingForumPage() {
               </div>
             </div>
             <p className="mt-3 text-xs text-slate-500">
-              We scan the top {TOP_KEYWORDS_TO_SCAN} keywords by volume and only show the ones with real forum pages in Google&rsquo;s top 10.
+              We scan the top {TOP_KEYWORDS_TO_SCAN} keywords in <strong className="text-slate-700">{selectedLanguage.label}</strong> and only show the ones with real forum pages in Google&rsquo;s top 10.
             </p>
           </section>
         )}
@@ -531,18 +614,38 @@ export function RankingForumPage() {
                 <h2 className="font-bold text-slate-900">Keywords with forum pages in Google&rsquo;s top 10</h2>
                 <p className="text-sm text-slate-500 mt-1">
                   {ideasCount > 0 && (
-                    <><strong className="text-slate-700">{ideasCount.toLocaleString()} keywords</strong> extracted from your seed · scanned the top {TOP_KEYWORDS_TO_SCAN} by volume · </>
+                    <><strong className="text-slate-700">{ideasCount.toLocaleString()} keywords</strong> extracted from your seed · <strong className="text-slate-700">{selectedLanguage.label}</strong> · scanned top {TOP_KEYWORDS_TO_SCAN} · </>
                   )}
                   <strong className="text-slate-700">{forumScans.length}</strong> have a real forum page. Pick the pages to comment on.
                 </p>
               </div>
-              <div className="flex items-center gap-2 self-start">
-                <button onClick={rescan} disabled={serpLoading || loading} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white ring-1 ring-slate-200 hover:ring-orange-300 text-sm font-semibold text-slate-700 disabled:opacity-50">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 self-start shrink-0">
+                <div className="relative">
+                  <Globe size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <select
+                    aria-label="Result language"
+                    value={language}
+                    disabled={serpLoading || loading}
+                    onChange={(e) => {
+                      const nextLang = normalizeRankingLanguage(e.target.value);
+                      setLanguage(nextLang);
+                      void runAnalysis(nextLang);
+                    }}
+                    className="pl-8 pr-7 py-2 rounded-lg bg-white ring-1 ring-slate-200 hover:ring-orange-300 focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm font-semibold text-slate-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    {RANKING_LANGUAGES.map((item) => (
+                      <option key={item.code} value={item.code}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button onClick={() => void rescan()} disabled={serpLoading || loading} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white ring-1 ring-slate-200 hover:ring-orange-300 text-sm font-semibold text-slate-700 disabled:opacity-50 whitespace-nowrap">
                   <RefreshCcw size={14} className={serpLoading ? 'animate-spin' : ''} />
                   Rescan
                 </button>
                 {!serpLoading && totalForumUrls > 0 && (
-                  <button onClick={() => (allForumSelected ? removeForumUrls(allForumItems) : addForumUrls(allForumItems))} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white ring-1 ring-slate-200 hover:ring-orange-300 text-sm font-semibold text-slate-700">
+                  <button onClick={() => (allForumSelected ? removeForumUrls(allForumItems) : addForumUrls(allForumItems))} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white ring-1 ring-slate-200 hover:ring-orange-300 text-sm font-semibold text-slate-700 whitespace-nowrap">
                     {allForumSelected ? <XCircle size={15} /> : <CheckCheck size={15} />}
                     {allForumSelected ? 'Clear all' : `Select all ${totalForumUrls}`}
                   </button>
@@ -550,23 +653,49 @@ export function RankingForumPage() {
               </div>
             </div>
 
-            {serpLoading || loading ? (
+            {(serpLoading || loading) && forumScans.length === 0 ? (
               <div className="p-12 text-center">
                 <Loader2 size={28} className="mx-auto text-orange-500 mb-3 animate-spin" />
-                <p className="font-semibold text-slate-900">Scanning Google top 10 for forum pages...</p>
-                <p className="text-sm text-slate-500 mt-1">Checking the top {TOP_KEYWORDS_TO_SCAN} keywords. Takes ~15-20 seconds.</p>
+                <p className="font-semibold text-slate-900">Scanning Google ({selectedLanguage.label}) top 10 for forum pages...</p>
+                <p className="text-sm text-slate-500 mt-1">
+                  {scanProgress.total > 0
+                    ? `Checked ${scanProgress.done} of ${scanProgress.total} keywords. Results appear automatically as each batch completes.`
+                    : `Checking up to ${TOP_KEYWORDS_TO_SCAN} keywords in ${selectedLanguage.label}...`}
+                </p>
+              </div>
+            ) : scanUnavailable ? (
+              <div className="p-12 text-center">
+                <AlertCircle size={28} className="mx-auto text-amber-500 mb-3" />
+                <p className="font-semibold text-slate-900">Live forum scan temporarily unavailable</p>
+                <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">The SERP provider did not return usable destination URLs. Rescan in a moment, or place an order with a direct forum thread URL.</p>
+                <div className="mt-4 flex items-center justify-center gap-2">
+                  <button onClick={() => void rescan()} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-orange-500 text-white text-sm font-semibold">
+                    <RefreshCcw size={14} /> Rescan
+                  </button>
+                  <button onClick={() => navigate(spath('/new-order?service=comments'))} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold">
+                    Direct forum URL
+                  </button>
+                </div>
               </div>
             ) : !forumScans.length || !forumScans.some((scan) => scan.results.some((r) => isPlatformEnabled(r.url))) ? (
               <div className="p-12 text-center">
                 <Search size={28} className="mx-auto text-slate-300 mb-3" />
-                <p className="font-semibold text-slate-900">No forum pages found for this seed</p>
-                <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">Try a broader or more discussion-friendly topic (e.g. add &ldquo;forum&rdquo;, &ldquo;community&rdquo;, or a problem phrase).</p>
+                <p className="font-semibold text-slate-900">No forum pages found for this seed in {selectedLanguage.label}</p>
+                <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">Try switching the language above or entering a broader discussion-friendly topic in {selectedLanguage.languageName}.</p>
                 <button onClick={() => setStep('seed')} className="mt-4 inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold">
                   Try another seed
                 </button>
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
+                {(serpLoading || loading) && (
+                  <div className="px-6 py-3 bg-orange-50/70 border-b border-orange-100 flex items-center gap-2 text-xs font-semibold text-orange-800">
+                    <Loader2 size={14} className="animate-spin text-orange-500 shrink-0" />
+                    <span>
+                      Scanning remaining keywords in {selectedLanguage.label} ({scanProgress.done}/{scanProgress.total}) — more forum threads may appear below.
+                    </span>
+                  </div>
+                )}
                 {forumScans.filter((scan) => scan.results.some((r) => isPlatformEnabled(r.url))).map((scan) => {
                   const enabledResults = scan.results.filter((r) => isPlatformEnabled(r.url));
                   const scanItems = enabledResults.map((result) => toForumUrlItem(scan.keyword, result));
@@ -835,6 +964,7 @@ export function RankingForumPage() {
             <aside className="bg-white rounded-2xl ring-1 ring-slate-200 p-6 h-fit">
               <h3 className="font-bold text-slate-900">Credit check</h3>
               <div className="mt-4 space-y-3">
+                <SummaryRow label="Language" value={selectedLanguage.label} />
                 <SummaryRow label="Pages" value={String(selectedForumUrls.length)} />
                 <SummaryRow label="Comment type" value={wantsSuggestion ? 'AI (unique/page)' : 'Guideline (unique/page)'} />
                 <SummaryRow label="Link in comment" value={commentMode === 'link' ? 'Yes' : 'No'} />
@@ -928,63 +1058,4 @@ function DataFreshnessBadge({ live }: { live: boolean }) {
 function formatVolume(volume: number) {
   if (volume >= 1000) return `${(volume / 1000).toFixed(volume >= 10000 ? 0 : 1)}k`;
   return volume.toLocaleString();
-}
-
-const MAX_KEYWORD_IDEAS = 200;
-
-function ensureManyKeywordIdeas(seed: string, remoteIdeas: KeywordIdea[]) {
-  const seen = new Set<string>();
-  return [...remoteIdeas, ...buildKeywordIdeas(seed)].filter((idea) => {
-    const key = idea.keyword.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).slice(0, MAX_KEYWORD_IDEAS);
-}
-
-function buildKeywordIdeas(seed: string): KeywordIdea[] {
-  const base = seed.trim().toLowerCase() || 'growth tool';
-  const score = Array.from(base).reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  const volumeBase = 900 + (score % 9) * 260;
-  return localKeywordTemplates(base).map((template, index) => ({
-    keyword: template.keyword,
-    volume: Math.max(0, volumeBase + template.volume - (index * 18)),
-    competition: template.competition,
-    intent: template.intent,
-  }));
-}
-
-function localKeywordTemplates(base: string): Array<KeywordIdea & { volume: number }> {
-  const primary = ['best', 'top', 'cheap', 'affordable', 'recommended', 'trusted', 'easy', 'simple', 'professional', 'white label', 'outsourced', 'managed'];
-  const intents = [
-    { suffix: 'for small business', intent: 'Segment query with room for practical recommendations.' },
-    { suffix: 'for startups', intent: 'Startup context often appears in operator forums.' },
-    { suffix: 'for agencies', intent: 'Agency use case fits comparison and tool discussions.' },
-    { suffix: 'for freelancers', intent: 'Solo-operator pain points often surface in public threads.' },
-    { suffix: 'for ecommerce', intent: 'Vertical-specific query with practical decision intent.' },
-    { suffix: 'for b2b', intent: 'B2B query helps filter generic content.' },
-    { suffix: 'for marketing teams', intent: 'Team workflow questions can generate forum discussion.' },
-  ];
-  const questionAngles = [
-    `is ${base} worth it`, `how to choose ${base}`, `${base} pros and cons`, `${base} problems`,
-    `${base} pricing`, `${base} reviews`, `${base} alternatives`, `${base} comparison`,
-    `${base} vs competitors`, `${base} recommendations`, `${base} tools`, `${base} software`, `${base} service`,
-  ];
-  const forumAngles = [
-    `${base} forum`, `${base} discussion`, `${base} community`, `${base} quora`,
-    `${base} stack exchange`, `${base} hubspot community`, `${base} product hunt`, `${base} indie hackers`,
-  ];
-  const generated: Array<KeywordIdea & { volume: number }> = [];
-  for (const angle of questionAngles) {
-    generated.push({ keyword: angle, volume: 1900 - generated.length * 20, competition: angle.includes('software') || angle.includes('tools') ? 'High' : angle.includes('pricing') || angle.includes('reviews') ? 'Medium' : 'Low', intent: 'Decision-stage query that can support helpful non-salesy forum replies.' });
-  }
-  for (const prefix of primary) {
-    for (const item of intents) {
-      generated.push({ keyword: `${prefix} ${base} ${item.suffix}`, volume: 1600 - generated.length * 8, competition: prefix === 'best' || prefix === 'top' ? 'Medium' : 'Low', intent: item.intent });
-    }
-  }
-  for (const angle of forumAngles) {
-    generated.push({ keyword: angle, volume: 900 - generated.length * 3, competition: 'Low', intent: 'Forum/community modifier increases chance of discussion pages.' });
-  }
-  return generated.map((item) => ({ ...item, volume: Math.max(20, item.volume) }));
 }

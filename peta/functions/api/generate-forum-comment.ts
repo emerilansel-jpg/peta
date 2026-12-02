@@ -70,9 +70,35 @@ async function fetchThreadText(url: string): Promise<{ text: string; fetched: bo
   }
 }
 
+const LANGUAGE_LABELS: Record<string, string> = {
+  en: 'English',
+  id: 'Indonesian (Bahasa Indonesia)',
+  ms: 'Malay (Bahasa Melayu)',
+  es: 'Spanish',
+  pt: 'Portuguese',
+  fr: 'French',
+  de: 'German',
+  it: 'Italian',
+  nl: 'Dutch',
+  ja: 'Japanese',
+  ko: 'Korean',
+  th: 'Thai',
+  vi: 'Vietnamese',
+  ar: 'Arabic',
+  tr: 'Turkish',
+  pl: 'Polish',
+};
+
+function resolveLanguageLabel(input?: string | null): string | null {
+  const raw = String(input || '').trim().toLowerCase();
+  if (!raw) return null;
+  const code = raw.split(/[-_]/)[0];
+  return LANGUAGE_LABELS[raw] || LANGUAGE_LABELS[code] || input?.trim() || null;
+}
+
 function sanitizeComment(
   raw: string,
-  payload: { brand_name?: string | null; brand_domain?: string | null; mention_mode: string }
+  payload: { brand_name?: string | null; brand_domain?: string | null; mention_mode: string; language?: string | null }
 ): string {
   let comment = raw.trim();
   // Strip code fences or markdown quotes
@@ -109,7 +135,8 @@ function sanitizeComment(
   comment = comment.replace(/\s{2,}/g, ' ').trim();
 
   if (!new RegExp(`\\b${escapedDomain}\\b`, 'i').test(comment)) {
-    comment = `${comment} Their site is ${domain}.`.trim();
+    const isId = String(payload.language || '').trim().toLowerCase().startsWith('id');
+    comment = `${comment} ${isId ? `Situsnya ${domain}.` : `Their site is ${domain}.`}`.trim();
   }
   return comment;
 }
@@ -129,6 +156,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       brand_domain?: string | null;
       mention_mode?: 'plain' | 'link';
       extra_instructions?: string | null;
+      language?: string | null;
     };
 
     if (!payload.target_url) {
@@ -152,6 +180,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const mentionMode = payload.mention_mode === 'link' ? 'link' : 'plain';
     const brand = payload.brand_name || payload.brand_domain || '';
     const domain = (payload.brand_domain || '').toLowerCase().replace(/^https?:\/\//i, '').replace(/^www\./i, '').split('/')[0].trim();
+    const targetLanguage = resolveLanguageLabel(payload.language);
 
     const linkInstruction = mentionMode === 'link'
       ? 'Include the brand domain exactly once as a bare domain only (for example example.com) — do NOT add https://, http://, www, or markdown link syntax like [text](url). Just the plain domain, the way a real person types it.'
@@ -170,12 +199,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       'Prefer 2-4 sentences with a concrete caveat or decision criterion.',
       'Sound like a real participant adding a useful angle.',
       'Match the thread tone, length, capitalization, and vocabulary.',
+      targetLanguage ? `Write the reply naturally in ${targetLanguage}.` : '',
       'If source context is weak, write a cautious helpful comment and keep it short.',
-    ].join('\n');
+    ].filter(Boolean).join('\n');
 
     const userPrompt = [
       `Target URL: ${payload.target_url}`,
       `Platform label: ${payload.platform || 'forum'}`,
+      targetLanguage ? `Target language: ${targetLanguage}` : '',
       `Brand reference: ${brand}`,
       `Mention mode: ${mentionMode}. ${linkInstruction}`,
       payload.extra_instructions ? `Client instructions: ${payload.extra_instructions}` : '',
@@ -222,13 +253,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     // High quality deterministic fallback if AI gateway timed out
     if (!commentText.trim()) {
       const brandRef = mentionMode === 'link' && domain ? domain : brand;
-      commentText = `When evaluating options for this, it helps to compare turnaround times and verified results directly. We found ${brandRef} provided a solid approach without requiring long-term lock-in, but definitely review your exact criteria first.`;
+      const isId = String(payload.language || '').trim().toLowerCase().startsWith('id');
+      commentText = isId
+        ? `Saat membandingkan opsi yang ada, ada baiknya cek langsung transparansi proses dan konsistensi hasilnya. Untuk opsi yang lebih terstruktur tanpa komitmen jangka panjang yang ribet, ${brandRef} bisa jadi salah satu pertimbangan, tapi tetap sesuaikan dengan kebutuhan dan budget masing-masing.`
+        : `When evaluating options for this, it helps to compare turnaround times and verified results directly. We found ${brandRef} provided a solid approach without requiring long-term lock-in, but definitely review your exact criteria first.`;
     }
 
     const cleaned = sanitizeComment(commentText, {
       brand_name: payload.brand_name,
       brand_domain: payload.brand_domain,
       mention_mode: mentionMode,
+      language: payload.language,
     });
 
     return json({

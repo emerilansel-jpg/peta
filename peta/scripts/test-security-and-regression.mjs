@@ -398,6 +398,9 @@ assert.ok(rankingPageCode.includes('selectKeywordsToScan'), 'Ranking UI must pri
 assert.ok(rankingPageCode.includes('SERP_SCAN_CONCURRENCY'), 'Ranking UI must batch SERP requests');
 assert.ok(rankingPageCode.includes('result.eligible'), 'Ranking UI must discard stale ineligible restored results');
 assert.ok(rankingPageCode.includes('Rescan before ordering.'), 'Ranking UI must recheck eligibility before checkout');
+assert.ok(rankingPageCode.includes('RANKING_LANGUAGES') && rankingPageCode.includes('Search language'), 'Ranking UI must expose language selection');
+assert.ok(rankingFunctionCode.includes('resolveSearchMarket') && rankingFunctionCode.includes('location_code: market.locationCode'), 'Ranking Edge Function must route keyword/SERP calls through selected language market');
+assert.ok(rankingApiCode.includes('getRankingKeywordIdeas(seed: string, language?: string)') && rankingApiCode.includes('getRankingForumResults(keyword: string, language?: string)'), 'Ranking API client must forward language parameter');
 
 													// 22. Verify Facebook/Avvo Dynamic Services and Yelp Pause Contract
 													console.log('22. Checking Facebook/Avvo services and Yelp pause contract...');

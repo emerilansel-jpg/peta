@@ -1867,3 +1867,28 @@ Code fixed and build verified. Frontend deploy pending (needs Cloudflare API tok
 - **Inspector:** PASSED (`npx eslint src/pages/TaskHistory.tsx`, `npm test`, `npm run build`, live DB & live URL verified)
 - **Backup location:** `./backups/2026-12-02_113800_fix-army-task-history/`
 - **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`
+
+
+## 2026-12-02 18:25 — Straight Ranking Forum Multi-Language Search
+
+- **Type:** CODING (FEATURE + EDGE FUNCTIONS + FRONTEND)
+- **Status:** COMPLETED & LIVE — Deployed to Supabase staging/prod Edge Functions, Cloudflare Pages (`straight`), and GitHub
+- **Files touched:**
+  - `peta/src/modules/reddit/lib/rankingLanguages.ts` (new — 16-language market catalog, localized keyword templates/probes, `selectKeywordsToScan`)
+  - `peta/src/modules/reddit/pages/RankingForumPage.tsx` (Language selector in Step 1 + inline language switcher/rescan in Step 2, progressive streaming scan, persisted in draft, passes `language` through keyword ideas, SERP scan, AI visibility baseline, and AI comment drafts)
+  - `peta/src/modules/reddit/lib/api.ts` (optional `language` param on `getRankingKeywordIdeas`, `getRankingForumResults`, `checkAiVisibility`, `generateForumComment`; regional forum host/path detection)
+  - `peta/supabase/functions/rank-forum-pages/index.ts` (`resolveSearchMarket`, localized DataForSEO `location_code`/`language_code`/`se_domain` across Labs/Ads/SERP/Citation, Google CSE `hl`/`gl`/`lr`, SerpAPI `hl`/`gl`, localized keyword templates, regional forum detection incl. Kaskus/Bersosial/Ads.id/DiskusiWebHosting)
+  - `peta/supabase/functions/generate-forum-comment/index.ts` (optional `language` prompt guidance + localized link fallback)
+  - `peta/functions/api/generate-forum-comment.ts` (optional `language` prompt guidance + Indonesian deterministic fallback)
+  - `peta/functions/api/verify-task-url.ts` (Indonesian closed-thread patterns)
+  - `peta/scripts/test-ranking-forum-regression.mjs`, `peta/scripts/test-security-and-regression.mjs`
+- **Root cause:** `rank-forum-pages` hardcoded `location_code: 2840` (US) and `language_code`/`language_name: English`, while `RankingForumPage.tsx` appended synthetic English keyword templates (`volume: 1900`) ahead of real non-English DataForSEO results.
+- **Verification:**
+  - `npm test`, `eslint` on `RankingForumPage.tsx` & `rankingLanguages.ts`, and `npm run build` (`dist` + `dist-straight`) PASSED.
+  - Deployed `rank-forum-pages` & `generate-forum-comment` to Supabase staging (`duxzxizedtvnopfihllz`) and production (`yorlsgzsawchpeeazcvi`).
+  - Deployed `dist-straight` to Cloudflare Pages `straight` (`https://www.straight.ltd`).
+  - Verified live via Playwright on `https://www.straight.ltd/ranking-forum` (`jasa seo`, `Indonesian (ID)`): DataForSEO returned 100 Indonesian keywords (`jasa seo` 4400/mo, etc.), streaming results appeared at ~58s, and 7 live Indonesian discussion pages (`id.quora.com`, `seputarseo.quora.com`, Facebook group post) surfaced with zero console errors and zero mobile overflow (`390px`).
+- **Next step:** none
+- **Inspector:** PASSED
+- **Backup location:** `./backups/2026-12-02_181700_ranking-forum-language/`
+- **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`
