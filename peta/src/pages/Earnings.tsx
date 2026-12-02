@@ -1,13 +1,13 @@
 import React from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { TrendingUp, X, Banknote, Lock, ArrowRight, Zap, Info } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { Card } from '../components/Card';
 import { Button } from '../components/Button';
 import { CardSkeleton } from '../components/Skeleton';
 import { supabase } from '../lib/supabase';
-import { getPayoutHistory, requestPayout, getTotalEarnings, getMyPendingAssignments, listEligibleTasksForUser, type EligibleTask, sendPayoutRequestEmail, BONUS_UNLOCK_FLOOR, MIN_PAYOUT } from '../lib/api';
+import { getPayoutHistory, requestPayout, checkPayoutEligibility, getTotalEarnings, getMyPendingAssignments, listEligibleTasksForUser, type EligibleTask, sendPayoutRequestEmail, BONUS_UNLOCK_FLOOR, MIN_PAYOUT } from '../lib/api';
 import { toast } from '../components/Toast';
 
 const PAYOUT_PRESETS = [5000, 10000, 20000, 50000, 100000];
@@ -96,7 +96,7 @@ export function Earnings() {
   const payoutMutation = useMutation({
     mutationFn: () => requestPayout(user.id, amount, paymentType, provider, accountNumber, accountHolderName),
     onSuccess: () => {
-      toast.success('Payout request terkirim! 24 jam max ✅ Cek inbox + spam folder buat konfirmasi (care@straight.ltd)');
+      toast.success('Payout request terkirim! 24 jam max ✅ Cek inbox + spam folder buat konfirmasi (admin@penghasilantambahan.com)');
       if (user?.email) {
         sendPayoutRequestEmail(user.email, userName, amount).catch(() => {});
       }
@@ -112,14 +112,9 @@ export function Earnings() {
     onError: (e: any) => toast.error(e?.message || 'Gagal request payout'),
   });
 
-  if (!user || earningsLoading || payoutsLoading) {
-    return (
-      <Layout userRole="army">
-        <div className="space-y-3"><CardSkeleton /><CardSkeleton /></div>
-      </Layout>
-    );
-  }
-
+  // Saldo derivation stays above the early-return so the eligibility query
+  // below stays an unconditional hook (rules-of-hooks). During load these
+  // are simply 0.
   const totalPending = payouts.filter((p) => p.status === 'pending').reduce((s, p) => s + p.amount, 0);
   const totalPaid    = payouts.filter((p) => p.status === 'paid').reduce((s, p) => s + p.amount, 0);
   const committed    = totalPending + totalPaid;
@@ -139,7 +134,40 @@ export function Earnings() {
   const quickReward = cheapestTask?.reward_amount || 1000;
   const tasksToUnlock = bonusShortfall > 0 ? Math.ceil(bonusShortfall / quickReward) : 0;
 
-  const submit = () => {
+  // Server-side gates (holding period, weekly cap) — surfaced BEFORE the user
+  // fills the form, not as a surprise RPC rejection afterwards. Checks the
+  // max they could request (full available); the submit handler re-checks
+  // for the exact amount they typed.
+  const { data: eligibility } = useQuery({
+    queryKey: ['payoutEligibility', user?.id, showSheet, available],
+    queryFn: () => checkPayoutEligibility(user!.id, available),
+    enabled: !!user?.id && showSheet && available > 0,
+    staleTime: 30_000,
+  });
+
+  const eligibilityMessage = (data: NonNullable<typeof eligibility>): string | null => {
+    if (data.eligible) return null;
+    switch (data.reason) {
+      case 'holding_period':
+        return `Akun baru belum bisa narik: butuh 7 hari sejak daftar ATAU 5 task approved. Progres kamu: ${data.days_old ?? 0} hari, ${data.approved_tasks ?? 0} task approved.`;
+      case 'weekly_cap':
+        return `Cap penarikan mingguan Rp${(data.weekly_cap ?? 0).toLocaleString('id-ID')} tercapai. Minggu ini sudah narik Rp${(data.weekly_total ?? 0).toLocaleString('id-ID')}. Coba lagi minggu depan ya.`;
+      case 'earnings_floor':
+        return `Bonus (signup+referral) kebuka setelah Rp${BONUS_UNLOCK_FLOOR.toLocaleString('id-ID')} dari task approved.`;
+      default:
+        return data.message || 'Payout belum bisa diproses saat ini. Coba lagi nanti ya.';
+    }
+  };
+
+  if (!user || earningsLoading || payoutsLoading) {
+    return (
+      <Layout userRole="army">
+        <div className="space-y-3"><CardSkeleton /><CardSkeleton /></div>
+      </Layout>
+    );
+  }
+
+  const submit = async () => {
     if (amount <= 0) { toast.error('Jumlah penarikan harus lebih dari 0'); return; }
     if (amount > available) {
       if (!bonusUnlocked && earningsBreakdown.bonus > 0) {
@@ -152,6 +180,17 @@ export function Earnings() {
     if (!paymentType || !provider) { toast.error('Pilih metode dan provider penarikan'); return; }
     if (!accountNumber.trim()) { toast.error('Nomor rekening/e-wallet wajib diisi'); return; }
     if (!accountHolderName.trim()) { toast.error('Nama pemilik rekening/e-wallet wajib diisi'); return; }
+    // Server truth check for the exact amount — catches holding period &
+    // weekly cap that the hero balance can't express. No surprise rejections.
+    try {
+      const check = await checkPayoutEligibility(user.id, amount);
+      if (check && check.eligible === false) {
+        toast.error(eligibilityMessage(check) || 'Payout belum bisa diproses saat ini.');
+        return;
+      }
+    } catch {
+      // Pre-check failed (network etc.) — let the RPC itself decide on submit.
+    }
     payoutMutation.mutate();
   };
 
@@ -178,7 +217,7 @@ export function Earnings() {
             <div className="flex-1">
               <p className="font-extrabold text-orange-950 text-sm">Simpan email PeTa di kontak kamu</p>
               <p className="text-xs text-orange-900/85 mt-0.5 leading-snug">
-                Konfirmasi payout + update task dikirim dari <b>care@straight.ltd</b>.
+                Konfirmasi payout + update task dikirim dari <b>admin@penghasilantambahan.com</b>.
                 Sering masuk <b>folder Spam / Promotions</b> — save ke contacts biar nggak ketinggalan.
               </p>
             </div>
@@ -398,6 +437,9 @@ export function Earnings() {
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-dark">
               <span className="text-success">✅</span> Dari task approved
+              <Link to="/task-history?tab=approved" className="text-[11px] font-bold text-primary hover:underline ml-1">
+                Lihat riwayat →
+              </Link>
             </span>
             <span className="font-extrabold money">Rp{earningsBreakdown.tasks.toLocaleString('id-ID')}</span>
           </div>
@@ -692,6 +734,12 @@ export function Earnings() {
                 </div>
               </div>
 
+              {eligibility && !eligibility.eligible && (
+                <div className="bg-amber-50 ring-1 ring-amber-200 rounded-xl p-3 mb-4 text-xs text-amber-900 leading-snug">
+                  ⚠️ {eligibilityMessage(eligibility)}
+                </div>
+              )}
+
               <div className="bg-light rounded-xl p-3 mb-4 text-xs text-muted space-y-0.5">
                 <p>✅ <b>Tanpa minimum</b> penarikan saldo</p>
                 <p>⏱️ Transfer diproses admin</p>
@@ -699,7 +747,7 @@ export function Earnings() {
               </div>
 
               <Button
-                onClick={submit}
+                onClick={() => { void submit(); }}
                 variant="primary"
                 size="lg"
                 loading={payoutMutation.isPending}

@@ -1844,3 +1844,26 @@ Code fixed and build verified. Frontend deploy pending (needs Cloudflare API tok
 - **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`
 - **Browser used:** Playwright (Chromium, peta/node_modules)
 - **Production URL:** https://www.penghasilantambahan.com + https://www.straight.ltd
+
+
+## 2026-12-02 11:46 — Fix Army Task History Visibility (Riwayat Task)
+
+- **Type:** CODING (BUGFIX + DB MIGRATION + DEPLOY)
+- **Status:** COMPLETED — LIVE di staging, prod DB, Cloudflare Pages, dan GitHub
+- **Files touched:**
+  - `peta/supabase/migrations/20261202000000_fix_army_task_history.sql` (new)
+  - `peta/src/pages/TaskHistory.tsx`
+  - `peta/src/lib/api.ts`
+  - `peta/src/pages/Tasks.tsx`
+  - `peta/src/pages/Earnings.tsx`
+  - `peta/scripts/test-security-and-regression.mjs`
+- **Root cause:**
+  1. `record_task_assignment_history()` queried `FROM public.reddit_accounts ra WHERE ra.id = NEW.reddit_account_id`. After non-Reddit tasks set `reddit_account_id = NULL`, that query returned 0 rows and overwrote `v_user_id` to `NULL`, silently skipping `task_assignment_history` inserts while `fn_notify_assignment_result()` still sent `Task Approved! 🎉` via `NEW.user_id` (prod had 235 approved assignments / 208 non-Reddit vs only 48 in `task_assignment_history`).
+  2. Commit `c6199c6` previously overwrote `20260723_peta_task_assignment_history.sql` with `admin_approval_history` (causing `task_assignment_history` to be missing completely on staging).
+  3. `TaskHistory.tsx` ignored `useQuery` errors, lacked submitted proof details (images/links/comment/username), and mislabeled non-Reddit/non-YouTube categories as `Forum`.
+- **Key decisions:** Applied `20261202000000_fix_army_task_history.sql` to staging (`duxzxizedtvnopfihllz`) and prod (`yorlsgzsawchpeeazcvi`); backfilled prod `task_assignment_history` (48 -> 238 approved, 87 -> 343 rejected); deployed PeTa frontend to Cloudflare Pages (`e3e41791.peta-cvm.pages.dev` / `www.penghasilantambahan.com`, bundle `assets/main-BFXMFy4g.js`).
+- **Blockers:** none
+- **Next step:** none (staging missing 7 non-task-history columns noted by `test:parity`, outside scope)
+- **Inspector:** PASSED (`npx eslint src/pages/TaskHistory.tsx`, `npm test`, `npm run build`, live DB & live URL verified)
+- **Backup location:** `./backups/2026-12-02_113800_fix-army-task-history/`
+- **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`

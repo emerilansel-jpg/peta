@@ -296,7 +296,7 @@ export function Tasks() {
                 </span>
               </div>
               <p className="text-sm font-extrabold text-success money leading-tight">
-                +Rp{completedHistory.reduce((sum, a) => sum + (a.task_reward || 0), 0).toLocaleString('id-ID')}
+                +Rp{completedHistory.reduce((sum, a) => sum + ((a.task_category as string) === 'reddit_challenge' ? 0 : (a.task_reward || 0)), 0).toLocaleString('id-ID')}
               </p>
               <p className="text-[10px] text-muted mt-0.5">Lihat task selesai →</p>
             </button>

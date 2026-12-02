@@ -1568,7 +1568,12 @@ export type TaskHistoryRow = {
   admin_notes: string | null;
   can_retry: boolean;
   proof_url: string | null;
+  submitted_url?: string | null;
+  submitted_username?: string | null;
+  proof_image_url?: string | null;
+  proof_media?: Array<{ type?: string; url?: string }> | null;
   draft_comment: string | null;
+  user_note?: string | null;
   event_at: string;
   task_title: string;
   task_category: TaskCategory;
@@ -3168,6 +3173,22 @@ export async function getUserGrowthDetail(userId: string): Promise<{
   taskLogs: any[];
   assignments: any[];
 }> {
+  const { data: redditAccs } = await supabase
+    .from('reddit_accounts')
+    .select('id')
+    .eq('user_id', userId);
+  const redditIds = (redditAccs || []).map((r: { id: string }) => r.id).filter(Boolean);
+
+  const assignQuery = supabase
+    .from('task_assignments')
+    .select('*, task:task_id(title, reward_amount)')
+    .order('created_at', { ascending: false })
+    .limit(30);
+
+  const scopedAssignQuery = redditIds.length > 0
+    ? assignQuery.or(`user_id.eq.${userId},reddit_account_id.in.(${redditIds.join(',')})`)
+    : assignQuery.eq('user_id', userId);
+
   const [profileRes, loginRes, taskLogRes, assignRes] = await Promise.all([
     supabase
       .from('users')
@@ -3186,12 +3207,7 @@ export async function getUserGrowthDetail(userId: string): Promise<{
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(30),
-    supabase
-      .from('task_assignments')
-      .select('*, task:task_id(title, reward_amount)')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(30),
+    scopedAssignQuery,
   ]);
 
   return {

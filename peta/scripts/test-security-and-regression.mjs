@@ -603,6 +603,38 @@ assert.ok(growthCode.includes('getGrowthRollingKpiSummary'), 'Growth page must l
 assert.ok(growthCode.includes('KPI Keaktifan Rolling'), 'Growth page must display rolling KPI');
 console.log('  ✓ Rolling 7/14/30-day KPI windows and 90% threshold verified.');
 
+// 32. Verify Army task history trigger fix, backfill, and proof visibility
+console.log('32. Checking Army task history trigger fix and UI proof visibility...');
+const taskHistorySqlPath = path.join(rootDir, 'supabase', 'migrations', '20261202000000_fix_army_task_history.sql');
+const taskHistorySql = fs.readFileSync(taskHistorySqlPath, 'utf8');
+assert.ok(
+  taskHistorySql.includes('v_user_id := NEW.user_id;') &&
+  taskHistorySql.includes('IF v_user_id IS NULL AND NEW.reddit_account_id IS NOT NULL THEN'),
+  'record_task_assignment_history must resolve NEW.user_id directly without requiring reddit_account_id'
+);
+assert.ok(
+  taskHistorySql.includes('LEFT JOIN public.reddit_accounts ra ON ra.id = ta.reddit_account_id'),
+  'Task history backfill and query must LEFT JOIN reddit_accounts so non-Reddit tasks are preserved'
+);
+assert.ok(
+  taskHistorySql.includes('DROP FUNCTION IF EXISTS public.get_my_task_history();') &&
+  taskHistorySql.includes('UNION ALL') &&
+  taskHistorySql.includes("h_rev.status = 'reverted'"),
+  'get_my_task_history must drop/recreate safely, exclude reverted approvals, and include live task_assignments fallback'
+);
+for (const col of ['submitted_url', 'submitted_username', 'proof_image_url', 'proof_media', 'user_note']) {
+  assert.ok(taskHistorySql.includes(col), `get_my_task_history must expose ${col}`);
+  assert.ok(apiCode.includes(col), `api.ts TaskHistoryRow must include ${col}`);
+}
+const taskHistoryCode = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'TaskHistory.tsx'), 'utf8');
+assert.ok(taskHistoryCode.includes('hasLoadError'), 'TaskHistory must surface query errors instead of showing 0 approved');
+assert.ok(taskHistoryCode.includes('WorkProofDetails'), 'TaskHistory must render Army submitted proof details');
+assert.ok(taskHistoryCode.includes('google_maps_review') && taskHistoryCode.includes('facebook_page_review'), 'TaskHistory must support all platforms');
+assert.ok(taskHistoryCode.includes("startsWith('Auto-cancelled')"), 'TaskHistory must label Auto-cancelled timeouts cleanly');
+const earningsCode = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'Earnings.tsx'), 'utf8');
+assert.ok(earningsCode.includes('/task-history?tab=approved'), 'Earnings must link to approved task history');
+console.log('  ✓ Army task history trigger fix, backfill, and proof UI verified.');
+
 console.log('  ✓ Ranking Forum now consumes resolved SERP URLs and rejects redirect wrappers.');
 
 
