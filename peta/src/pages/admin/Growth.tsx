@@ -164,7 +164,7 @@ export function AdminGrowth() {
     [rollingKpi],
   );
 
-  const { data: overview, isLoading: overviewLoading, refetch: refetchOverview } = useQuery({
+  const { data: overview, isLoading: overviewLoading, isError: overviewError, refetch: refetchOverview } = useQuery({
     queryKey: ['growthOverview', dateFilters, selectedCampaign, selectedRecruiter],
     queryFn: () => getGrowthOverview({
       ...dateFilters,
@@ -432,6 +432,30 @@ export function AdminGrowth() {
         return <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">◌ Not Started</span>;
     }
   };
+
+  const OverviewKpiCards = () => (
+    <Card className="p-4 bg-white border border-border">
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-muted">KPI Keaktifan Army</h3>
+          <p className="text-[11px] text-muted mt-1">Rolling 7/14/30 hari · target 90% task weekday · semua akuisisi</p>
+        </div>
+        <span className="text-[10px] font-bold text-muted">Live</span>
+      </div>
+      {rollingKpiLoading ? (
+        <p className="text-xs text-muted">Memuat KPI...</p>
+      ) : rollingKpiError ? (
+        <div className="flex items-center justify-between text-xs text-danger"><span>Gagal memuat KPI.</span><Button size="sm" variant="outline" onClick={() => refetchRollingKpi()}>Coba lagi</Button></div>
+      ) : (
+        <div className="grid grid-cols-3 gap-3">
+          {[7, 14, 30].map((days) => {
+            const period = rollingKpiByDays.get(days);
+            return <div key={days} className="rounded-xl bg-light/70 border border-border p-3"><p className="text-[10px] font-bold uppercase text-muted">{days} hari</p><p className="text-xl font-black text-primary mt-1">{period?.average_kpi_percentage ?? 0}%</p><p className="text-[10px] text-muted">{period?.members_meeting_kpi ?? 0}/{period?.total_members ?? 0} capai ≥90%</p><p className="text-[10px] text-dark mt-1">{period?.total_counted_tasks ?? 0} task dihitung</p></div>;
+          })}
+        </div>
+      )}
+    </Card>
+  );
 
   const AcquisitionBadge = ({ type }: { type: string }) => {
     switch (type) {
@@ -701,28 +725,7 @@ export function AdminGrowth() {
               <CardSkeleton />
             ) : overview ? (
               <>
-                {/* KPI summary is intentionally first: Overview must show army performance. */}
-                <Card className="p-4 bg-white border border-border">
-                  <div className="flex items-center justify-between gap-3 mb-3">
-                    <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-muted">KPI Keaktifan Army</h3>
-                      <p className="text-[11px] text-muted mt-1">Rolling 7/14/30 hari · target 90% task weekday · semua akuisisi</p>
-                    </div>
-                    <span className="text-[10px] font-bold text-muted">Live</span>
-                  </div>
-                  {rollingKpiLoading ? (
-                    <p className="text-xs text-muted">Memuat KPI...</p>
-                  ) : rollingKpiError ? (
-                    <div className="flex items-center justify-between text-xs text-danger"><span>Gagal memuat KPI.</span><Button size="sm" variant="outline" onClick={() => refetchRollingKpi()}>Coba lagi</Button></div>
-                  ) : (
-                    <div className="grid grid-cols-3 gap-3">
-                      {[7, 14, 30].map((days) => {
-                        const period = rollingKpiByDays.get(days);
-                        return <div key={days} className="rounded-xl bg-light/70 border border-border p-3"><p className="text-[10px] font-bold uppercase text-muted">{days} hari</p><p className="text-xl font-black text-primary mt-1">{period?.average_kpi_percentage ?? 0}%</p><p className="text-[10px] text-muted">{period?.members_meeting_kpi ?? 0}/{period?.total_members ?? 0} capai ≥90%</p><p className="text-[10px] text-dark mt-1">{period?.total_counted_tasks ?? 0} task dihitung</p></div>;
-                      })}
-                    </div>
-                  )}
-                </Card>
+                <OverviewKpiCards />
 
                 {/* Global User Statistics Grid */}
                 <div>
@@ -958,7 +961,18 @@ export function AdminGrowth() {
                   </Card>
                 </div>
               </>
-            ) : null}
+            ) : (
+              <div className="space-y-6">
+                <OverviewKpiCards />
+                {overviewError ? (
+                  <Card className="p-5 text-center">
+                    <p className="text-sm font-bold text-danger">Statistik Growth gagal dimuat.</p>
+                    <p className="text-xs text-muted mt-1">KPI army tetap tampil di atas. Coba muat ulang statistik.</p>
+                    <Button size="sm" variant="outline" className="mt-3" onClick={() => refetchOverview()}>Coba lagi</Button>
+                  </Card>
+                ) : null}
+              </div>
+            )}
           </div>
         )}
 
