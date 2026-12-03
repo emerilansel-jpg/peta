@@ -152,7 +152,7 @@ export interface LinkedInOrderInput {
   requestId?: string | null;
 }
 
-// Create a LinkedIn engagement order via RPC ($0.20 Like, $0.25 Follow, $0.75 Comment).
+// Create a LinkedIn engagement order via RPC ($0.20 Like, Follow $1.00 base / $0.90 at 25+ / $0.80 at 50+ / $0.70 at 100+, $0.75 Comment).
 export async function createLinkedInOrder(input: LinkedInOrderInput) {
   const { data, error } = await supabase.rpc('fn_create_linkedin_order', {
     p_service: input.service,
@@ -955,6 +955,23 @@ export function straightPrice(rows: StraightPricingRow[], key: string, fallbackC
 export function straightEnabled(rows: StraightPricingRow[], key: string, fallback = true): boolean {
   const row = rows.find((r) => r.key === key);
   return row ? row.enabled : fallback;
+}
+
+export const LINKEDIN_FOLLOW_BASE_CENTS = 100;
+
+/**
+ * Computes unit price in cents for LinkedIn company followers matching fn_linkedin_follow_unit_price.
+ */
+export function getLinkedInFollowUnitCents(
+  quantity: number,
+  baseCents = LINKEDIN_FOLLOW_BASE_CENTS,
+): number {
+  const safeBase = Math.max(1, Math.round(baseCents));
+  const safeQty = Math.max(1, Math.floor(Number.isFinite(quantity) ? quantity : 1));
+  if (safeQty >= 100) return Math.round(safeBase * 0.7);
+  if (safeQty >= 50) return Math.round(safeBase * 0.8);
+  if (safeQty >= 25) return Math.round(safeBase * 0.9);
+  return safeBase;
 }
 
 // Platform bucket for the pricing matrix: reddit URLs vs every other forum.

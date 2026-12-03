@@ -64,40 +64,51 @@ export function ServicePricingCard() {
         <p className="text-sm text-slate-500">Pricing table not found yet — run the <code className="text-xs">straight_pricing</code> migration, then refresh.</p>
       ) : (
         <div className="space-y-5">
-          {(['reddit', 'forum', 'youtube'] as const).map((platform) => (
-            <div key={platform}>
-              <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
-                {platform === 'reddit' ? 'Reddit' : platform === 'forum' ? 'Other forums' : 'YouTube'}
-              </p>
-              <div className="space-y-2">
-                {pricing.filter((r) => r.platform === platform).map((row) => (
-                  <div key={row.key} className="flex items-center gap-3 rounded-xl ring-1 ring-slate-200 p-3">
-                    <span className="flex-1 text-sm font-medium text-slate-800">{row.label}</span>
-                    <div className="relative w-28 shrink-0">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
-                      <input
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={(row.price_cents / 100).toString()}
-                        onChange={(e) => setRow(row.key, { price_cents: Math.max(0, Math.round((parseFloat(e.target.value) || 0) * 100)) })}
-                        className="w-full pl-6 pr-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500 text-slate-900 text-sm"
-                      />
+          {(['reddit', 'forum', 'youtube', 'linkedin'] as const).map((platform) => {
+            const rows = pricing.filter((r) => r.platform === platform);
+            if (!rows.length) return null;
+            return (
+              <div key={platform}>
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
+                  {platform === 'reddit' ? 'Reddit' : platform === 'forum' ? 'Other forums' : platform === 'youtube' ? 'YouTube' : 'LinkedIn'}
+                </p>
+                <div className="space-y-2">
+                  {rows.map((row) => (
+                    <div key={row.key} className="flex items-center gap-3 rounded-xl ring-1 ring-slate-200 p-3">
+                      <div className="flex-1 min-w-0">
+                        <span className="block text-sm font-medium text-slate-800">{row.label}</span>
+                        {row.key === 'linkedin_follow' && (
+                          <span className="block text-[11px] text-slate-500">
+                            Base rate · Volume tiers: 25+ (−10%), 50+ (−20%), 100+ (−30%)
+                          </span>
+                        )}
+                      </div>
+                      <div className="relative w-28 shrink-0">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={(row.price_cents / 100).toString()}
+                          onChange={(e) => setRow(row.key, { price_cents: Math.max(0, Math.round((parseFloat(e.target.value) || 0) * 100)) })}
+                          className="w-full pl-6 pr-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500 text-slate-900 text-sm"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setRow(row.key, { enabled: !row.enabled })}
+                        className={`shrink-0 w-20 px-3 py-2 rounded-lg text-xs font-bold transition ${
+                          row.enabled ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {row.enabled ? 'ON' : 'OFF'}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setRow(row.key, { enabled: !row.enabled })}
-                      className={`shrink-0 w-20 px-3 py-2 rounded-lg text-xs font-bold transition ${
-                        row.enabled ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {row.enabled ? 'ON' : 'OFF'}
-                    </button>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

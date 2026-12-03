@@ -640,6 +640,53 @@ console.log('  ✓ Army task history trigger fix, backfill, and proof UI verifie
 
 console.log('  ✓ Ranking Forum now consumes resolved SERP URLs and rejects redirect wrappers.');
 
+// 33. Verify LinkedIn Company Followers Tiered Pricing ($1 base, $0.90 @25+, $0.80 @50+, $0.70 @100+)
+console.log('33. Checking LinkedIn Company Followers tiered pricing contracts...');
+const linkedinPricingPath = path.join(rootDir, 'supabase', 'migrations', '20261203000000_linkedin_follow_tiered_pricing.sql');
+assert.ok(fs.existsSync(linkedinPricingPath), 'Migration 20261203000000 must exist');
+const linkedinPricingSql = fs.readFileSync(linkedinPricingPath, 'utf8');
+assert.ok(linkedinPricingSql.includes('fn_linkedin_follow_unit_price'), 'Must define fn_linkedin_follow_unit_price helper');
+assert.ok(
+  linkedinPricingSql.includes('p_quantity >= 100 THEN ROUND(GREATEST(1, p_base_price) * 0.70)::INT') &&
+  linkedinPricingSql.includes('p_quantity >= 50  THEN ROUND(GREATEST(1, p_base_price) * 0.80)::INT') &&
+  linkedinPricingSql.includes('p_quantity >= 25  THEN ROUND(GREATEST(1, p_base_price) * 0.90)::INT'),
+  'SQL tier helper must apply 70% at 100+, 80% at 50+, 90% at 25+'
+);
+assert.ok(
+  linkedinPricingSql.includes("'linkedin_follow', 'linkedin', 'follow', 'none', 'LinkedIn — Company Page Followers', 100"),
+  'Must update straight_pricing linkedin_follow base price to 100 cents ($1.00)'
+);
+assert.ok(
+  linkedinPricingSql.includes('SET unit_price_cents = 100') &&
+  linkedinPricingSql.includes('min_quantity = 1') &&
+  linkedinPricingSql.includes('max_quantity = 500'),
+  'Must align straight_services linkedin_follow to 100 cents and 1..500 range'
+);
+assert.ok(
+  linkedinPricingSql.includes("ELSIF p_service = 'linkedin_follow' THEN") &&
+  linkedinPricingSql.includes('IF v_quantity < 1 OR v_quantity > 500 THEN'),
+  'fn_create_linkedin_order must allow 1..500 quantity for linkedin_follow'
+);
+assert.ok(
+  linkedinPricingSql.includes('fn_create_generic_service_order') &&
+  linkedinPricingSql.includes("WHEN v_service.slug = 'linkedin_follow' THEN public.fn_linkedin_follow_unit_price"),
+  'fn_create_generic_service_order must also enforce tiered pricing for linkedin_follow'
+);
+
+const latestRedditApiCode = fs.readFileSync(redditApiPath, 'utf8');
+assert.ok(latestRedditApiCode.includes('export const LINKEDIN_FOLLOW_BASE_CENTS = 100'), 'api.ts must set LINKEDIN_FOLLOW_BASE_CENTS = 100');
+assert.ok(latestRedditApiCode.includes('export function getLinkedInFollowUnitCents'), 'api.ts must export getLinkedInFollowUnitCents');
+
+const latestRedditNewOrderCode = fs.readFileSync(redditNewOrderPath, 'utf8');
+assert.ok(latestRedditNewOrderCode.includes('LINKEDIN_FOLLOW_PRESETS'), 'RedditNewOrder must show LinkedIn follow tier presets');
+assert.ok(latestRedditNewOrderCode.includes('getLinkedInFollowUnitCents(quantity, baseUnitCents)'), 'RedditNewOrder must apply tiered pricing helper');
+assert.ok(latestRedditNewOrderCode.includes("'linkedin_follow', 'linkedin_comment'"), 'Direct ?service=linkedin-follow URLs must route to LinkedInOrderForm');
+assert.ok(latestRedditNewOrderCode.includes('isFollow ? 500 : 25'), 'LinkedIn follow maxQty must support 500 followers');
+
+const pricingCardCode = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'components', 'ServicePricingCard.tsx'), 'utf8');
+assert.ok(pricingCardCode.includes("'linkedin'"), 'ServicePricingCard must expose linkedin pricing row');
+console.log('  ✓ LinkedIn Company Followers tiered pricing contracts verified.');
+
 
 											console.log('===================================================');
 										console.log('ALL SECURITY AND QA REGRESSION CHECKS PASSED (100%)');

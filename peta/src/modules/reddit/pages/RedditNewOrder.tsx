@@ -51,6 +51,8 @@ import {
   straightPrice,
   straightEnabled,
   straightPlatformKey,
+  LINKEDIN_FOLLOW_BASE_CENTS,
+  getLinkedInFollowUnitCents,
   getStraightServices,
   verifyForumThreadUrl,
   uploadGoogleMapsReviewImage,
@@ -253,7 +255,7 @@ const SERVICES: Service[] = [
     platform: 'LinkedIn',
     name: 'Company Followers',
     icon: UserPlus,
-    description: 'Real people follow your LinkedIn company page',
+    description: 'Real people follow your LinkedIn company page · From $0.70/follower',
     status: 'active',
     badge: 'New',
     iconBg: 'bg-blue-100',
@@ -570,11 +572,15 @@ export function RedditNewOrder() {
   const { balance } = useRedditCredits();
   const [searchParams] = useSearchParams();
   const serviceParam = searchParams.get('service');
-  const startsInComments = serviceParam === 'comments';
-  const startsInYelp = serviceParam === 'yelp' || serviceParam === 'yelp-review';
-  const startsInClutch = serviceParam === 'clutch' || serviceParam === 'clutch-review';
-  const startsInTrustpilot = serviceParam === 'trustpilot' || serviceParam === 'trustpilot-review' || serviceParam === 'trustpilot_review';
-  const startsInGoogleMaps = serviceParam === 'gmaps' || serviceParam === 'google-maps';
+  const normalizedServiceParam = serviceParam?.toLowerCase().replace(/_/g, '-') || '';
+  const startsInComments = normalizedServiceParam === 'comments';
+  const startsInYelp = normalizedServiceParam === 'yelp' || normalizedServiceParam === 'yelp-review';
+  const startsInClutch = normalizedServiceParam === 'clutch' || normalizedServiceParam === 'clutch-review';
+  const startsInTrustpilot = normalizedServiceParam === 'trustpilot' || normalizedServiceParam === 'trustpilot-review';
+  const startsInGoogleMaps = normalizedServiceParam === 'gmaps' || normalizedServiceParam === 'google-maps';
+  const startsInLinkedInLike = normalizedServiceParam === 'linkedin-like';
+  const startsInLinkedInFollow = normalizedServiceParam === 'linkedin-follow';
+  const startsInLinkedInComment = normalizedServiceParam === 'linkedin-comment';
 
   const [dynamicServices, setDynamicServices] = useState<StraightServiceRecord[]>([]);
   const [selectedDynamicService, setSelectedDynamicService] = useState<StraightServiceRecord | null>(null);
@@ -585,6 +591,9 @@ export function RedditNewOrder() {
     if (startsInClutch) return 'clutch-review';
     if (startsInTrustpilot) return 'trustpilot-review';
     if (startsInGoogleMaps) return 'google-maps-review';
+    if (startsInLinkedInLike) return 'linkedin-like';
+    if (startsInLinkedInFollow) return 'linkedin-follow';
+    if (startsInLinkedInComment) return 'linkedin-comment';
     return 'select';
   });
 
@@ -596,7 +605,12 @@ export function RedditNewOrder() {
         const aliases: Record<string, string> = { avvo: 'avvo_review', avvo_comment: 'avvo_review', facebook: 'facebook_page_review', 'facebook-review': 'facebook_page_review' };
         const resolvedParam = aliases[serviceParam.toLowerCase()] || cleanParam;
         const match = list.find((s) => s.slug === resolvedParam || s.slug === cleanParam || s.slug === serviceParam);
-        if (match && match.enabled && !['comments', 'yelp', 'yelp-review', 'clutch', 'clutch-review', 'trustpilot', 'trustpilot-review', 'trustpilot_review', 'gmaps', 'google-maps'].includes(serviceParam)) {
+        const dedicatedSlugs = new Set([
+          'comments', 'yelp', 'yelp_review', 'clutch', 'clutch_review',
+          'trustpilot', 'trustpilot_review', 'gmaps', 'google_maps',
+          'linkedin_like', 'linkedin_follow', 'linkedin_comment',
+        ]);
+        if (match && match.enabled && !dedicatedSlugs.has(cleanParam)) {
           setSelectedDynamicService(match);
           setView('dynamic-service');
         }
@@ -2910,6 +2924,13 @@ function PreferredSourceOrderForm({ onBack }: { onBack: () => void }) {
 // ============================================================
 // View 2e: LinkedIn Order Form (Likes, Follows, Comments)
 // ============================================================
+const LINKEDIN_FOLLOW_PRESETS = [
+  { qty: 10, badge: null as string | null },
+  { qty: 25, badge: 'Save 10%' },
+  { qty: 50, badge: 'Save 20%' },
+  { qty: 100, badge: 'Save 30%' },
+];
+
 function LinkedInOrderForm({
   serviceType,
   onBack,
@@ -2927,25 +2948,33 @@ function LinkedInOrderForm({
   const isComment = serviceType === 'linkedin_comment';
 
   const defaultQty = isComment ? 5 : 10;
-  const minQty = isComment ? 5 : 10;
-  const maxQty = isComment ? 10 : 25;
-  const fallbackCents = isLike ? 20 : isFollow ? 25 : 75;
+  const minQty = isComment ? 5 : isFollow ? 1 : 10;
+  const maxQty = isComment ? 10 : isFollow ? 500 : 25;
+  const fallbackCents = isLike ? 20 : isFollow ? LINKEDIN_FOLLOW_BASE_CENTS : 75;
 
   const [targetUrl, setTargetUrl] = useState('');
   const [quantity, setQuantity] = useState(defaultQty);
+  const [qtyInput, setQtyInput] = useState(String(defaultQty));
   const [notes, setNotes] = useState('');
   const [commentMode, setCommentMode] = useState<'brief' | 'custom'>('brief');
   const [commentBrief, setCommentBrief] = useState('');
   const [customComments, setCustomComments] = useState<string[]>(() => Array(defaultQty).fill(''));
   const [showConfirm, setShowConfirm] = useState(false);
 
-  const unitCents = straightPrice(pricing, serviceType, fallbackCents);
+  const baseUnitCents = straightPrice(pricing, serviceType, fallbackCents);
+  const unitCents = isFollow ? getLinkedInFollowUnitCents(quantity, baseUnitCents) : baseUnitCents;
   const enabled = straightEnabled(pricing, serviceType, true);
   const cost = unitCents * quantity;
+  const savingsCents = isFollow && unitCents < baseUnitCents ? (baseUnitCents - unitCents) * quantity : 0;
+  const discountPct = isFollow && baseUnitCents > 0
+    ? Math.max(0, Math.round(((baseUnitCents - unitCents) / baseUnitCents) * 100))
+    : 0;
 
   const handleQuantityChange = (newQty: number) => {
-    const clamped = Math.min(maxQty, Math.max(minQty, newQty));
+    const safeNum = Number.isFinite(newQty) ? Math.floor(newQty) : minQty;
+    const clamped = Math.min(maxQty, Math.max(minQty, safeNum));
     setQuantity(clamped);
+    setQtyInput(String(clamped));
     if (isComment) {
       setCustomComments((prev) => {
         const next = [...prev];
@@ -2956,7 +2985,13 @@ function LinkedInOrderForm({
   };
 
   const isValidUrl = /^https?:\/\/(?:[a-z0-9-]+\.)*linkedin\.com\/[^\s]+/i.test(targetUrl.trim());
-  const isValidQuantity = quantity >= minQty && quantity <= maxQty;
+  const parsedQtyInput = parseInt(qtyInput, 10);
+  const isValidQuantity =
+    !Number.isNaN(parsedQtyInput) &&
+    parsedQtyInput >= minQty &&
+    parsedQtyInput <= maxQty &&
+    quantity >= minQty &&
+    quantity <= maxQty;
   const hasEnoughCredit = balance >= cost;
 
   const isValidComment = !isComment || (
@@ -3030,7 +3065,7 @@ function LinkedInOrderForm({
   const subtitleText = isLike
     ? `${formatUSD(unitCents)} per like · Real accounts`
     : isFollow
-    ? `${formatUSD(unitCents)} per follower · Real accounts`
+    ? `${formatUSD(unitCents)} per follower · Real accounts · Volume discounts from 25+`
     : `${formatUSD(unitCents)} per comment · Brief or custom text`;
 
   const targetLabel = isFollow ? 'LinkedIn Company Page URL' : 'LinkedIn Post URL';
@@ -3103,10 +3138,45 @@ function LinkedInOrderForm({
             <span className="w-6 h-6 rounded-full bg-blue-700 text-white text-xs font-bold flex items-center justify-center">2</span>
             How many {isComment ? 'comments' : isFollow ? 'followers' : 'likes'}?
           </label>
-          <div className="flex items-center gap-3">
+          {isFollow && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3">
+              {LINKEDIN_FOLLOW_PRESETS.map((preset) => {
+                const presetUnitCents = getLinkedInFollowUnitCents(preset.qty, baseUnitCents);
+                const isSelected = quantity === preset.qty;
+                return (
+                  <button
+                    key={preset.qty}
+                    type="button"
+                    onClick={() => handleQuantityChange(preset.qty)}
+                    className={`p-3 rounded-xl border-2 text-left transition ${
+                      isSelected
+                        ? 'border-blue-700 bg-blue-50 text-blue-950 ring-1 ring-blue-600/20'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-sm font-bold">{preset.qty} followers</span>
+                    </div>
+                    <p className="text-xs font-semibold text-blue-700 mt-0.5">
+                      {formatUSD(presetUnitCents)}/follower
+                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-slate-500">
+                      <span>{formatUSD(presetUnitCents * preset.qty)}</span>
+                      {preset.badge && (
+                        <span className="shrink-0 whitespace-nowrap font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                          {preset.badge}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => handleQuantityChange(quantity - (isComment ? 1 : 5))}
+              onClick={() => handleQuantityChange(quantity - (isComment || isFollow ? 1 : 5))}
               className="w-11 h-11 rounded-xl ring-1 ring-slate-300 text-slate-700 text-xl font-bold hover:bg-slate-50"
             >
               −
@@ -3115,13 +3185,29 @@ function LinkedInOrderForm({
               type="number"
               min={minQty}
               max={maxQty}
-              value={quantity}
-              onChange={(e) => handleQuantityChange(parseInt(e.target.value) || minQty)}
+              value={qtyInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setQtyInput(raw);
+                const parsed = parseInt(raw, 10);
+                if (!Number.isNaN(parsed)) {
+                  const clamped = Math.min(maxQty, Math.max(minQty, parsed));
+                  setQuantity(clamped);
+                  if (isComment) {
+                    setCustomComments((prev) => {
+                      const next = [...prev];
+                      while (next.length < clamped) next.push('');
+                      return next.slice(0, clamped);
+                    });
+                  }
+                }
+              }}
+              onBlur={() => handleQuantityChange(parseInt(qtyInput, 10) || minQty)}
               className="w-24 text-center px-3 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-slate-900 font-bold"
             />
             <button
               type="button"
-              onClick={() => handleQuantityChange(quantity + (isComment ? 1 : 5))}
+              onClick={() => handleQuantityChange(quantity + (isComment || isFollow ? 1 : 5))}
               className="w-11 h-11 rounded-xl ring-1 ring-slate-300 text-slate-700 text-xl font-bold hover:bg-slate-50"
             >
               +
@@ -3130,6 +3216,11 @@ function LinkedInOrderForm({
               ({minQty}–{maxQty} per order)
             </span>
           </div>
+          {isFollow && (
+            <p className="mt-2 text-xs font-medium text-blue-800 bg-blue-50/70 border border-blue-100 rounded-lg px-3 py-2">
+              Volume rates: 1–24 {formatUSD(baseUnitCents)}/ea · 25+ {formatUSD(getLinkedInFollowUnitCents(25, baseUnitCents))}/ea · 50+ {formatUSD(getLinkedInFollowUnitCents(50, baseUnitCents))}/ea · 100+ {formatUSD(getLinkedInFollowUnitCents(100, baseUnitCents))}/ea
+            </p>
+          )}
           <p className="mt-2 text-xs text-slate-500">
             Performed by real human accounts with public profiles. 1 worker = 1 action max per target.
           </p>
@@ -3227,10 +3318,16 @@ function LinkedInOrderForm({
         </div>
 
         <div className="p-5 rounded-xl bg-slate-50 ring-1 ring-slate-200">
-          <div className="flex justify-between text-sm mb-2">
+          <div className="flex items-start justify-between gap-3 text-sm mb-2">
             <span className="text-slate-600">{titleText}</span>
-            <span className="text-slate-900 font-semibold">{quantity} × {formatUSD(unitCents)}</span>
+            <span className="text-slate-900 font-semibold shrink-0 whitespace-nowrap">{quantity} × {formatUSD(unitCents)}</span>
           </div>
+          {savingsCents > 0 && (
+            <div className="flex justify-between text-xs text-emerald-700 font-semibold mb-2">
+              <span>Volume tier discount ({discountPct}% off)</span>
+              <span>−{formatUSD(savingsCents)}</span>
+            </div>
+          )}
           <div className="flex justify-between pt-3 mt-3 border-t border-slate-200">
             <span className="text-slate-900 font-bold">Total</span>
             <span className="text-2xl font-bold text-blue-700">{formatUSD(cost)}</span>
@@ -3283,7 +3380,9 @@ function LinkedInOrderForm({
               <div className="rounded-xl bg-slate-50 ring-1 ring-slate-200 divide-y divide-slate-200">
                 <div className="px-4 py-3">
                   <p className="text-xs text-slate-500 uppercase tracking-wide font-semibold">Service</p>
-                  <p className="text-sm text-slate-900 mt-1">{titleText} — {quantity} units</p>
+                  <p className="text-sm text-slate-900 mt-1">
+                    {titleText} — {quantity} {isFollow ? (quantity === 1 ? 'follower' : 'followers') : 'units'} ({formatUSD(unitCents)}/{isFollow ? 'follower' : isLike ? 'like' : 'comment'})
+                  </p>
                 </div>
                 <div className="px-4 py-3">
                   <p className="text-xs text-slate-500 uppercase tracking-wide font-semibold">Target URL</p>

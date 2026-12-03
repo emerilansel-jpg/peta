@@ -1893,3 +1893,25 @@ Code fixed and build verified. Frontend deploy pending (needs Cloudflare API tok
 - **Inspector:** PASSED
 - **Backup location:** `./backups/2026-12-02_181700_ranking-forum-language/`
 - **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`
+
+
+## 2026-12-03 14:17 — LinkedIn Company Followers Tiered Pricing Fix
+
+- **Type:** CODING (DB MIGRATION + FRONTEND PRICING + QA)
+- **Status:** COMPLETED & LIVE — Applied to Supabase staging & prod DB, deployed to Cloudflare Pages (`straight`), and pushed to GitHub
+- **Files touched:**
+  - `peta/supabase/migrations/20261203000000_linkedin_follow_tiered_pricing.sql` (new — adds immutable `fn_linkedin_follow_unit_price(base, qty)` helper; sets `linkedin_follow` base price to `100` cents/$1.00 in `straight_pricing` and `straight_services` with `min_quantity = 1`, `max_quantity = 500`; updates `fn_create_linkedin_order` and `fn_create_generic_service_order` to enforce `1–500` followers and volume tiers `$1.00` `<25`, `$0.90` `25–49`, `$0.80` `50–99`, `$0.70` `100+`)
+  - `peta/src/modules/reddit/lib/api.ts` (exports `LINKEDIN_FOLLOW_BASE_CENTS = 100` and `getLinkedInFollowUnitCents`)
+  - `peta/src/modules/reddit/pages/RedditNewOrder.tsx` (updates `LinkedInOrderForm` limits `1–500`, base `$1.00`, tier preset cards `10`/`25`/`50`/`100`, live unit price/discount breakdown, confirmation modal breakdown, card copy `From $0.70/follower`, and `?service=linkedin-follow` direct routing)
+  - `peta/src/modules/reddit/components/ServicePricingCard.tsx` (exposes `linkedin` pricing section in Admin Finance with volume-tier note)
+  - `peta/scripts/test-security-and-regression.mjs` (section #33 regression assertions)
+- **Root cause:** `straight_services` seeded `linkedin_follow` at `150` cents ($1.50), while `straight_pricing` and `fn_create_linkedin_order` still had the legacy MVP rate `25` cents ($0.25) and hardcoded `10–25` order limits, causing `/new-order` to display `$2.50` per 10 followers instead of tiered pricing starting at `$1.00`.
+- **Verification:**
+  - `npm test` PASSED (including check #33), `tsc -b --noEmit` PASSED, `verify-tier-ts.cjs` verified TypeScript tier math for `1..500`.
+  - Applied `20261203000000_linkedin_follow_tiered_pricing.sql` to staging (`duxzxizedtvnopfihllz`) first, then production (`yorlsgzsawchpeeazcvi`); verified DB tier query (`10->$10.00`, `25->$22.50`, `50->$40.00`, `100->$70.00`) and updated `straight_pricing`/`straight_services`.
+  - Built & deployed `dist-straight` to Cloudflare Pages (`https://www.straight.ltd`, `https://7bdcec21.straight-4dv.pages.dev`, bundle `assets/main-CAVq3IkQ.js`).
+  - Live Playwright check on `https://www.straight.ltd/new-order` and `/new-order?service=linkedin-follow` verified desktop & `390px` mobile layouts, confirm modal, `0` horizontal overflow, and `0` console/page errors.
+- **Next step:** none
+- **Inspector:** PASSED
+- **Backup location:** `./backups/2026-12-03_140915_fix-linkedin-follow-pricing/`
+- **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`
