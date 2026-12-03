@@ -948,14 +948,18 @@ export function AdminApprovalQueue() {
                     </div>
                   )}
 
-                  {a.tasks?.task_category === 'clutch_review' && (
+                  {(a.tasks?.task_category === 'clutch_review' || a.tasks?.task_category === 'clutch_review_english') && (
                     <div className="mt-2.5 p-2 rounded-lg bg-sky-50 ring-1 ring-sky-300 text-xs text-sky-950">
                       <p className="font-bold text-sky-900 flex items-center gap-1">
-                        🔷 Clutch Review Check:
+                        {a.tasks?.task_category === 'clutch_review_english'
+                          ? '🇺🇸 Clutch Review Check (English-Speaking Country Account):'
+                          : '🔷 Clutch Review Check (Anonym / Random Account):'}
                       </p>
                       <p className="mt-0.5">
                         Reviewer Clutch: <b className="font-mono bg-white px-1.5 py-0.5 rounded border border-sky-300">{a.reddit_accounts?.username || a.submitted_username}</b>.
-                        Pastikan review B2B bintang 5 sesuai brief dan screenshot terverifikasi.
+                        {a.tasks?.task_category === 'clutch_review_english'
+                          ? ' Pastikan akun LinkedIn/Google berasal dari negara English-speaking (US/UK/CA/AU/NZ/IE), TIDAK memakai Remain Anonymous, review B2B bintang 5 sesuai brief, dan screenshot terverifikasi.'
+                          : ' Akun bebas/random atau Remain Anonymous diperbolehkan. Pastikan review B2B bintang 5 sesuai brief dan screenshot terverifikasi.'}
                       </p>
                     </div>
                   )}

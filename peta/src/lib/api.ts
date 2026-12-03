@@ -1337,6 +1337,7 @@ export type TaskCategory =
   | 'quora_upvote'
   | 'yelp_review'
   | 'clutch_review'
+  | 'clutch_review_english'
   | 'facebook_group_comment'
   | 'avvo_review'
   | 'avvo_comment'

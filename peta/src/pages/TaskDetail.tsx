@@ -127,7 +127,8 @@ export function TaskDetail() {
   const isTrustpilotReview = category === 'trustpilot_review';
   const isGoogleMapsReview = category === 'google_maps_review' || category === 'google_maps_review_targeted';
   const isYelpReview = category === 'yelp_review';
-  const isClutchReview = category === 'clutch_review';
+  const isClutchEnglish = category === 'clutch_review_english';
+  const isClutchReview = category === 'clutch_review' || isClutchEnglish;
   const isFacebookGroupComment = category === 'facebook_group_comment';
   const isFacebookPageReview = category === 'facebook_page_review';
   const isAvvoComment = category === 'avvo_review' || category === 'avvo_comment';
@@ -906,11 +907,17 @@ export function TaskDetail() {
           )}
           {isClutchReview && (
             <div className="p-3 mb-2 rounded-xl bg-indigo-50 ring-1 ring-indigo-300 text-xs text-indigo-950 flex items-start gap-2.5">
-              <span className="text-base shrink-0">💼</span>
+              <span className="text-base shrink-0">{isClutchEnglish ? '🇺🇸' : '💼'}</span>
               <div className="flex-1">
-                <p className="font-extrabold text-indigo-900 mb-0.5">Wajib Login Akun LinkedIn / Google Profesional</p>
+                <p className="font-extrabold text-indigo-900 mb-0.5">
+                  {isClutchEnglish
+                    ? 'WAJIB Login Akun LinkedIn / Google Negara English-Speaking + VPN!'
+                    : 'Login Akun LinkedIn / Google (Anonym / Random Diperbolehkan)'}
+                </p>
                 <p className="leading-relaxed">
-                  Clutch.co memverifikasi ulasan lewat akun LinkedIn atau email kerja. Pastikan kamu sudah login sebelum membuka link review Clutch perusahaan klien.
+                  {isClutchEnglish
+                    ? 'Task khusus tier $15: wajib menggunakan akun LinkedIn/Google dengan profil dari negara English-speaking (US, UK, Canada, Australia, New Zealand, Ireland) dan aktifkan VPN negara yang sesuai sebelum membuka form review Clutch.'
+                    : 'Clutch.co memverifikasi pengirim lewat LinkedIn atau Google. Untuk tier ini kamu boleh memakai akun bebas/random dan memilih opsi Remain Anonymous saat submit review.'}
                 </p>
               </div>
             </div>
@@ -1130,11 +1137,23 @@ export function TaskDetail() {
                 <div className="space-y-3 mb-3">
                   <div className="bg-indigo-50 ring-2 ring-indigo-400 rounded-xl p-4 border-l-4 border-indigo-600 shadow-sm">
                     <p className="text-xs uppercase font-extrabold tracking-wide text-indigo-900 flex items-center gap-1.5 mb-1.5">
-                      💼 SOP REVIEW CLUTCH.CO AGAR LOLOS VERIFIKASI
+                      {isClutchEnglish
+                        ? '🇺🇸 SOP CLUTCH.CO (TIER AKUN NEGARA ENGLISH-SPEAKING)'
+                        : '💼 SOP REVIEW CLUTCH.CO (TIER ANONYM / RANDOM)'}
                     </p>
                     <ul className="text-xs text-indigo-950 space-y-1.5 font-medium list-disc pl-4 leading-relaxed">
-                      <li><b>LOGIN LINKEDIN ATAU GOOGLE</b>: Buka form review Clutch dan login menggunakan akun LinkedIn atau Google profesional kamu. Clutch memverifikasi profil reviewer lewat akun ini.</li>
-                      <li><b>PILIH "REMAIN ANONYMOUS"</b>: Di form review Clutch, pilih opsi <b>Remain Anonymous</b> agar namamu tidak dipublikasikan secara umum di halaman profil klien.</li>
+                      {isClutchEnglish ? (
+                        <>
+                          <li><b>WAJIB AKUN NEGARA ENGLISH-SPEAKING</b>: Login LinkedIn atau Google dengan profil/origin negara English-speaking (US, UK, Canada, Australia, New Zealand, Ireland).</li>
+                          <li><b>AKTIFKAN VPN NEGARA SESUAI PROFIL</b>: Nyalakan VPN (US/UK/CA/AU) sebelum membuka dan mengisi form review Clutch.</li>
+                          <li><b>JANGAN PILIH REMAIN ANONYMOUS</b>: Tampilkan profil reviewer English-speaking kamu kecuali brief klien meminta sebaliknya.</li>
+                        </>
+                      ) : (
+                        <>
+                          <li><b>LOGIN LINKEDIN ATAU GOOGLE (BEBAS/RANDOM)</b>: Buka form review Clutch dan login menggunakan akun LinkedIn atau Google apa saja (akun Indonesia/random boleh).</li>
+                          <li><b>BOLEH PILIH "REMAIN ANONYMOUS"</b>: Kamu dapat mencentang opsi <b>Remain Anonymous</b> di formulir Clutch bila diperlukan.</li>
+                        </>
+                      )}
                       <li><b>LENGKAPI 5 BAGIAN FORMULIR</b>: Isi Background, Challenge, Solution, Results, dan Ratings dalam <b>Bahasa Inggris</b> secara realistis sesuai brief di bawah.</li>
                       <li><b>RATING 5 BINTANG PENUH</b>: Berikan bintang 5 di seluruh kriteria penilaian Clutch.</li>
                       <li><b>UPLOAD BUKTI SUBMIT</b>: Ambil screenshot halaman sukses konfirmasi review Clutch telah disubmit.</li>
@@ -1726,15 +1745,21 @@ export function TaskDetail() {
             <div className="mt-3">
               <div className="p-3.5 mb-3 rounded-xl bg-indigo-50 ring-2 ring-indigo-400 text-xs text-indigo-950">
                 <p className="font-extrabold text-indigo-900 mb-1 flex items-center gap-1">
-                  💼 FORM SUBMISSI REVIEW CLUTCH.CO
+                  {isClutchEnglish
+                    ? '🇺🇸 FORM SUBMISSI CLUTCH.CO (AKUN ENGLISH-SPEAKING)'
+                    : '💼 FORM SUBMISSI REVIEW CLUTCH.CO (ANONYM / RANDOM)'}
                 </p>
                 <p className="leading-relaxed">
-                  Masukkan <b>URL Profil LinkedIn</b> atau <b>Nama Akun Reviewer</b> yang kamu gunakan saat login di Clutch. Upload screenshot bukti sukses konfirmasi submit review di atas.
+                  {isClutchEnglish
+                    ? 'Masukkan URL Profil LinkedIn / Nama Akun English-Speaking Country (US/UK/CA/AU/NZ/IE) yang kamu pakai saat login di Clutch. Upload screenshot bukti sukses konfirmasi submit review di atas.'
+                    : 'Masukkan URL Profil LinkedIn atau Nama Akun Reviewer bebas/random yang kamu gunakan saat login di Clutch. Upload screenshot bukti sukses konfirmasi submit review di atas.'}
                 </p>
               </div>
 
               <p className="block text-xs font-bold text-dark mb-1.5 uppercase tracking-wide">
-                Nama Akun / URL LinkedIn Reviewer Kamu <span className="text-danger">*</span>
+                {isClutchEnglish
+                  ? 'URL LinkedIn / Nama Akun Negara English-Speaking'
+                  : 'Nama Akun / URL LinkedIn Reviewer Kamu'} <span className="text-danger">*</span>
               </p>
               <div className="relative mb-3">
                 <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -1742,7 +1767,11 @@ export function TaskDetail() {
                   type="text"
                   value={submittedUsername}
                   onChange={(e) => setSubmittedUsername(e.target.value)}
-                  placeholder="https://linkedin.com/in/... atau Nama Profil LinkedIn"
+                  placeholder={
+                    isClutchEnglish
+                      ? 'https://linkedin.com/in/... (Profil US/UK/CA/AU)'
+                      : 'https://linkedin.com/in/... atau Nama Akun / Anonymous'
+                  }
                   className="w-full pl-10 pr-3 py-3 bg-light rounded-xl border-2 border-transparent focus:outline-none focus:border-primary focus:bg-white transition text-sm font-medium"
                   required
                 />
@@ -1756,7 +1785,15 @@ export function TaskDetail() {
                   className="mt-0.5 rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500 h-4 w-4 shrink-0"
                 />
                 <span className="text-xs text-indigo-950 font-semibold leading-snug">
-                  Saya menyatakan bahwa saya sudah login dengan <b>akun LinkedIn / Google</b>, mengisi kuesioner review Clutch dalam <b>Bahasa Inggris secara lengkap</b>, dan mengupload screenshot bukti submit.
+                  {isClutchEnglish ? (
+                    <>
+                      Saya menyatakan bahwa saya sudah login dengan <b>akun LinkedIn / Google dari negara English-speaking (US/UK/CA/AU/NZ/IE)</b> + VPN yang sesuai, tidak memilih Remain Anonymous, mengisi kuesioner review Clutch dalam <b>Bahasa Inggris secara lengkap</b>, dan mengupload screenshot bukti submit.
+                    </>
+                  ) : (
+                    <>
+                      Saya menyatakan bahwa saya sudah login dengan <b>akun LinkedIn / Google</b> (atau Remain Anonymous), mengisi kuesioner review Clutch dalam <b>Bahasa Inggris secara lengkap</b>, dan mengupload screenshot bukti submit.
+                    </>
+                  )}
                 </span>
               </label>
 
@@ -1982,6 +2019,10 @@ export function TaskDetail() {
                   ? 'Centang konfirmasi "masih tayang" dulu ya.'
                   : isTrustpilotReview && !trustpilotConfirmed
                   ? 'Centang konfirmasi nama bule/English untuk submit.'
+                  : isClutchEnglish && !clutchConfirmed
+                  ? 'Centang konfirmasi akun negara English-speaking (US/UK/CA/AU) & form review Clutch.'
+                  : isClutchEnglish && !submittedUsername.trim()
+                  ? 'Masukkan nama atau link akun LinkedIn/Google negara English-speaking kamu dulu.'
                   : isClutchReview && !clutchConfirmed
                   ? 'Centang konfirmasi akun LinkedIn & form review Clutch.'
                   : isClutchReview && !submittedUsername.trim()

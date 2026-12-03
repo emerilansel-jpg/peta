@@ -298,15 +298,26 @@ const SERVICES: Service[] = [
     iconColor: 'text-red-700',
   },
   {
+    id: 'clutch-review-english',
+    platform: 'Clutch',
+    name: 'English-Speaking Account ($15)',
+    icon: Star,
+    description: 'Verified B2B review using an account from English-speaking countries ($15.00/review)',
+    status: 'active',
+    badge: 'English-Speaking',
+    iconBg: 'bg-indigo-100',
+    iconColor: 'text-indigo-800',
+  },
+  {
     id: 'clutch-review',
     platform: 'Clutch',
-    name: 'B2B Client Review',
+    name: 'Anonymous / Random Account ($5)',
     icon: Star,
-    description: 'Verified B2B reviews on your Clutch.co agency/company profile ($5.00/review)',
+    description: 'Verified B2B review using an anonymous or random account ($5.00/review)',
     status: 'active',
-    badge: 'New',
-    iconBg: 'bg-indigo-100',
-    iconColor: 'text-indigo-700',
+    badge: 'Anonym / Random',
+    iconBg: 'bg-slate-100',
+    iconColor: 'text-slate-700',
   },
   {
     id: 'quora-upvote',
@@ -557,6 +568,7 @@ type ViewMode =
   | 'google-maps-review'
   | 'yelp-review'
   | 'clutch-review'
+  | 'clutch-review-english'
   | 'quora-upvote'
   | 'reseller-order'
   | 'coming-soon'
@@ -578,7 +590,8 @@ export function RedditNewOrder() {
   const normalizedServiceParam = serviceParam?.toLowerCase().replace(/_/g, '-') || '';
   const startsInComments = normalizedServiceParam === 'comments';
   const startsInYelp = normalizedServiceParam === 'yelp' || normalizedServiceParam === 'yelp-review';
-  const startsInClutch = normalizedServiceParam === 'clutch' || normalizedServiceParam === 'clutch-review';
+  const startsInClutchEnglish = normalizedServiceParam === 'clutch-review-english' || normalizedServiceParam === 'clutch-english';
+  const startsInClutch = startsInClutchEnglish || normalizedServiceParam === 'clutch' || normalizedServiceParam === 'clutch-review';
   const startsInTrustpilot = normalizedServiceParam === 'trustpilot' || normalizedServiceParam === 'trustpilot-review';
   const startsInGoogleMaps = normalizedServiceParam === 'gmaps' || normalizedServiceParam === 'google-maps' || normalizedServiceParam === 'google-maps-review';
   const startsInLinkedInLike = normalizedServiceParam === 'linkedin-like';
@@ -591,6 +604,7 @@ export function RedditNewOrder() {
   const [view, setView] = useState<ViewMode>(() => {
     if (startsInComments) return 'reddit-comment';
     if (startsInYelp) return 'yelp-review';
+    if (startsInClutchEnglish) return 'clutch-review-english';
     if (startsInClutch) return 'clutch-review';
     if (startsInTrustpilot) return 'trustpilot-review';
     if (startsInGoogleMaps) return 'google-maps-review';
@@ -609,7 +623,7 @@ export function RedditNewOrder() {
         const resolvedParam = aliases[serviceParam.toLowerCase()] || cleanParam;
         const match = list.find((s) => s.slug === resolvedParam || s.slug === cleanParam || s.slug === serviceParam);
         const dedicatedSlugs = new Set([
-          'comments', 'yelp', 'yelp_review', 'clutch', 'clutch_review',
+          'comments', 'yelp', 'yelp_review', 'clutch', 'clutch_review', 'clutch_review_english',
           'trustpilot', 'trustpilot_review', 'gmaps', 'google_maps', 'google_maps_review',
           'linkedin_like', 'linkedin_follow', 'linkedin_comment',
         ]);
@@ -623,6 +637,7 @@ export function RedditNewOrder() {
   const [activeService, setActiveService] = useState<Service | null>(() => {
     if (startsInComments) return SERVICES.find((s) => s.id === 'reddit-comment') || null;
     if (startsInYelp) return SERVICES.find((s) => s.id === 'yelp-review') || null;
+    if (startsInClutchEnglish) return SERVICES.find((s) => s.id === 'clutch-review-english') || null;
     if (startsInClutch) return SERVICES.find((s) => s.id === 'clutch-review') || null;
     if (startsInTrustpilot) return SERVICES.find((s) => s.id === 'trustpilot-review') || null;
     if (startsInGoogleMaps) return SERVICES.find((s) => s.id === 'google-maps-review') || null;
@@ -692,6 +707,10 @@ export function RedditNewOrder() {
     }
     if (s.id === 'yelp-review') {
       const on = straightEnabled(pricing, 'yelp_review', true);
+      return { ...s, status: on ? s.status : 'paused' as const };
+    }
+    if (s.id === 'clutch-review-english') {
+      const on = straightEnabled(pricing, 'clutch_review_english', true);
       return { ...s, status: on ? s.status : 'paused' as const };
     }
     if (s.id === 'clutch-review') {
@@ -781,7 +800,12 @@ export function RedditNewOrder() {
       {view === 'google-maps-review' && <GoogleMapsReviewOrderForm onBack={handleBack} />}
       {view === 'quora-upvote' && <QuoraUpvoteOrderForm onBack={handleBack} />}
       {view === 'yelp-review' && <YelpReviewOrderForm onBack={handleBack} />}
-      {view === 'clutch-review' && <ClutchReviewOrderForm onBack={handleBack} />}
+      {view === 'clutch-review' && (
+        <ClutchReviewOrderForm key="clutch-anonymous" defaultAccountType="anonymous" onBack={handleBack} />
+      )}
+      {view === 'clutch-review-english' && (
+        <ClutchReviewOrderForm key="clutch-english" defaultAccountType="english" onBack={handleBack} />
+      )}
       {view === 'reseller-order' && activeService && (
         <ResellerOrderForm service={activeService} onBack={handleBack} />
       )}
@@ -822,7 +846,7 @@ function ServiceSelector({
   const visible = services.filter((s) => {
     if (s.status === 'paused') return false;
     if (activeFilter === 'reviews') {
-      return s.id === 'google-maps-review' || s.id === 'trustpilot-review' || s.id === 'yelp-review' || s.id === 'clutch-review' || s.id === 'facebook-page-review' || s.id === 'avvo-comment';
+      return s.id === 'google-maps-review' || s.id === 'trustpilot-review' || s.id === 'yelp-review' || s.id === 'clutch-review' || s.id === 'clutch-review-english' || s.id === 'facebook-page-review' || s.id === 'avvo-comment';
     }
     if (activeFilter === 'forum') {
       return s.platform === 'Forums';
@@ -5097,12 +5121,19 @@ function YelpReviewOrderForm({ onBack }: { onBack: () => void }) {
 // ============================================================
 // View: Clutch.co B2B Review Order Form ($5.00/review)
 // ============================================================
-function ClutchReviewOrderForm({ onBack }: { onBack: () => void }) {
+function ClutchReviewOrderForm({
+  onBack,
+  defaultAccountType = 'anonymous',
+}: {
+  onBack: () => void;
+  defaultAccountType?: 'anonymous' | 'english';
+}) {
   const navigate = useNavigate();
   const { balance } = useRedditCredits();
   const { createClutchReviewOrder, isCreatingClutchReviewOrder } = useRedditOrders();
   const pricing = useStraightPricing();
 
+  const [accountType, setAccountType] = useState<'anonymous' | 'english'>(defaultAccountType);
   const [targetUrl, setTargetUrl] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [dripHours, setDripHours] = useState(24);
@@ -5112,10 +5143,16 @@ function ClutchReviewOrderForm({ onBack }: { onBack: () => void }) {
   const [customDrafts, setCustomDrafts] = useState<string[]>(Array(20).fill(''));
   const [showConfirm, setShowConfirm] = useState(false);
 
-  const unitCents = straightPrice(pricing, 'clutch_review', 500);
+  const isEnglishTier = accountType === 'english';
+  const priceKey = isEnglishTier ? 'clutch_review_english' : 'clutch_review';
+  const unitCents = straightPrice(pricing, priceKey, isEnglishTier ? 1500 : 500);
+  const englishUnitCents = straightPrice(pricing, 'clutch_review_english', 1500);
+  const anonUnitCents = straightPrice(pricing, 'clutch_review', 500);
+  const englishEnabled = straightEnabled(pricing, 'clutch_review_english', true);
+  const anonEnabled = straightEnabled(pricing, 'clutch_review', true);
   const cost = unitCents * quantity;
   const hasEnoughCredit = balance >= cost;
-  const enabled = straightEnabled(pricing, 'clutch_review', true);
+  const enabled = straightEnabled(pricing, priceKey, true);
 
   const normalizeClutchUrl = (input: string) => {
     let u = input.trim();
@@ -5167,6 +5204,7 @@ function ClutchReviewOrderForm({ onBack }: { onBack: () => void }) {
       {
         targetUrl: cleanTargetUrl,
         quantity,
+        accountType,
         notes: notes.trim() || null,
         reviewMode,
         reviewBrief: reviewBrief.trim() || null,
@@ -5205,7 +5243,7 @@ function ClutchReviewOrderForm({ onBack }: { onBack: () => void }) {
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Clutch.co B2B Reviews</h1>
             <p className="text-sm text-slate-500">
-              {formatUSD(unitCents)} per review · Verified 5-star B2B review on your Clutch profile
+              {formatUSD(unitCents)} per review · {isEnglishTier ? 'English-speaking country accounts (US/UK/CA/AU/NZ/IE)' : 'Anonymous or random accounts'}
             </p>
           </div>
         </div>
@@ -5228,11 +5266,55 @@ function ClutchReviewOrderForm({ onBack }: { onBack: () => void }) {
       {!enabled && (
         <div className="mb-6 p-4 rounded-xl bg-amber-50 ring-1 ring-amber-200 text-sm text-amber-900 flex items-start gap-2">
           <AlertCircle size={16} className="shrink-0 mt-0.5 text-amber-500" />
-          <p><span className="font-semibold">Clutch reviews are paused right now.</span> This service is temporarily unavailable — please check back soon.</p>
+          <p><span className="font-semibold">Selected Clutch tier is paused right now.</span> Please switch tiers or check back soon.</p>
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="bg-white rounded-2xl ring-1 ring-slate-200 p-8 space-y-8">
+        <div>
+          <label className="block text-sm font-semibold text-slate-900 mb-2">
+            Reviewer Account Type
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={!englishEnabled && accountType !== 'english'}
+              onClick={() => setAccountType('english')}
+              className={`p-4 rounded-xl border-2 text-left transition ${
+                accountType === 'english'
+                  ? 'border-indigo-600 bg-indigo-50/70'
+                  : 'border-slate-200 hover:border-slate-300 bg-white'
+              } ${!englishEnabled ? 'opacity-60' : ''}`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="font-bold text-sm text-slate-900">English-Speaking Account</span>
+                <span className="text-sm font-extrabold text-indigo-700">{formatUSD(englishUnitCents)}</span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Reviewer from English-speaking country (US, UK, Canada, Australia) using non-anonymous verified profile.
+              </p>
+            </button>
+            <button
+              type="button"
+              disabled={!anonEnabled && accountType !== 'anonymous'}
+              onClick={() => setAccountType('anonymous')}
+              className={`p-4 rounded-xl border-2 text-left transition ${
+                accountType === 'anonymous'
+                  ? 'border-indigo-600 bg-indigo-50/70'
+                  : 'border-slate-200 hover:border-slate-300 bg-white'
+              } ${!anonEnabled ? 'opacity-60' : ''}`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="font-bold text-sm text-slate-900">Anonymous / Random Account</span>
+                <span className="text-sm font-extrabold text-slate-800">{formatUSD(anonUnitCents)}</span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Standard anonymous or any random verified profile. Best value for bulk B2B review velocity.
+              </p>
+            </button>
+          </div>
+        </div>
+
         <div>
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-900 mb-2">
             <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">1</span>
@@ -5383,7 +5465,9 @@ function ClutchReviewOrderForm({ onBack }: { onBack: () => void }) {
 
         <div className="p-5 rounded-xl bg-slate-50 ring-1 ring-slate-200">
           <div className="flex justify-between text-sm mb-2">
-            <span className="text-slate-600">Clutch.co Reviews</span>
+            <span className="text-slate-600">
+              Clutch.co Reviews · {isEnglishTier ? 'English-Speaking Account' : 'Anonymous / Random'}
+            </span>
             <span className="text-slate-900 font-semibold">{quantity} × {formatUSD(unitCents)}</span>
           </div>
           <div className="flex justify-between pt-3 mt-3 border-t border-slate-200">
@@ -5455,6 +5539,12 @@ function ClutchReviewOrderForm({ onBack }: { onBack: () => void }) {
                 <div className="px-4 py-3">
                   <p className="text-xs text-slate-500 uppercase tracking-wide font-semibold">Target URL</p>
                   <p className="text-xs text-slate-700 font-mono break-all mt-0.5">{targetUrl}</p>
+                </div>
+                <div className="px-4 py-3">
+                  <p className="text-xs text-slate-500 uppercase tracking-wide font-semibold">Account type</p>
+                  <p className="text-sm font-semibold text-indigo-700 mt-0.5">
+                    {isEnglishTier ? 'English-Speaking Countries' : 'Anonymous / Random Account'}
+                  </p>
                 </div>
                 <div className="px-4 py-3">
                   <p className="text-xs text-slate-500 uppercase tracking-wide font-semibold">Reviews</p>

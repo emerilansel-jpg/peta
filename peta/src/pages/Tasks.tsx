@@ -520,7 +520,8 @@ export function Tasks() {
                   t.task_category === 'linkedin_comment' ? 'LinkedIn Comment' :
                   t.task_category === 'trustpilot_review' ? 'Trustpilot Review' :
                   t.task_category === 'yelp_review' ? 'Yelp Review' :
-                  t.task_category === 'clutch_review' ? 'Clutch Review' :
+                  t.task_category === 'clutch_review_english' ? 'Clutch Review (English Account)' :
+                  t.task_category === 'clutch_review' ? 'Clutch Review (Anonym / Random)' :
                   t.task_category === 'facebook_group_comment' ? 'Facebook Group Comment' :
                   t.task_category === 'facebook_page_review' ? 'Facebook Review (Fb page customer feedback)' :
                   (t.task_category === 'avvo_review' || t.task_category === 'avvo_comment') ? 'Avvo Review' :

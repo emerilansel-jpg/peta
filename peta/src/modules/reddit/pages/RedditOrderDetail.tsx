@@ -337,15 +337,20 @@ function serviceMeta(order: RedditOrderRecord) {
       } as Record<string, string>,
     };
   }
-  if ((order.target_type || 'upvote') === 'clutch_review') {
+  if ((order.target_type || 'upvote') === 'clutch_review' || order.target_type === 'clutch_review_english') {
+    const isEnglishClutch = order.target_type === 'clutch_review_english';
     return {
-      name: 'Clutch.co B2B reviews',
+      name: isEnglishClutch ? 'Clutch.co B2B reviews (English-Speaking Account)' : 'Clutch.co B2B reviews (Anonym / Random)',
       targetLabel: 'Clutch company URL',
       quantityLabel: 'Reviews',
       progress: `${order.delivered_upvotes || 0} / ${order.requested_upvotes} reviews`,
       statusDesc: {
-        pending: 'Reviewing your Clutch profile and project scope.',
-        processing: 'Verified reviewers are submitting structured 5-star B2B reviews on Clutch.',
+        pending: isEnglishClutch
+          ? 'Reviewing your Clutch profile for English-speaking B2B reviewer dispatch.'
+          : 'Reviewing your Clutch profile and project scope.',
+        processing: isEnglishClutch
+          ? 'English-speaking country reviewers are submitting structured 5-star B2B reviews on Clutch.'
+          : 'Verified reviewers are submitting structured 5-star B2B reviews on Clutch.',
         completed: 'All reviews submitted. Check verification details below.',
         cancelled: 'Order was cancelled; unfulfilled credits refunded.',
       } as Record<string, string>,
@@ -732,7 +737,7 @@ export function RedditOrderDetail() {
           <div>
             <h1 className="text-2xl md:text-3xl font-bold text-slate-900">Order #{order.id}</h1>
             <p className="text-slate-600 mt-1">
-              {service.name} · {order.subreddit && !['comment', 'preferred_source', 'linkedin_like', 'linkedin_follow', 'linkedin_comment', 'trustpilot_review', 'google_maps_review', 'quora_upvote', 'facebook_group_comment', 'avvo_review', 'avvo_comment', 'facebook_page_review'].includes(order.target_type || 'upvote') && order.subreddit !== 'LinkedIn' && order.subreddit !== 'Google' && order.subreddit !== 'Google Maps' && order.subreddit !== 'Trustpilot' && order.subreddit !== 'Quora' && order.subreddit !== 'Facebook' && order.subreddit !== 'Avvo' ? `r/${order.subreddit}` : order.thread_url}
+              {service.name} · {order.subreddit && !['comment', 'preferred_source', 'linkedin_like', 'linkedin_follow', 'linkedin_comment', 'trustpilot_review', 'google_maps_review', 'quora_upvote', 'yelp_review', 'clutch_review', 'clutch_review_english', 'facebook_group_comment', 'avvo_review', 'avvo_comment', 'facebook_page_review'].includes(order.target_type || 'upvote') && order.subreddit !== 'LinkedIn' && order.subreddit !== 'Google' && order.subreddit !== 'Google Maps' && order.subreddit !== 'Trustpilot' && order.subreddit !== 'Quora' && order.subreddit !== 'Yelp' && order.subreddit !== 'Clutch' && order.subreddit !== 'Facebook' && order.subreddit !== 'Avvo' ? `r/${order.subreddit}` : order.thread_url}
             </p>
           </div>
           <div className="flex items-center gap-2">

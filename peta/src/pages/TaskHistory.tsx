@@ -38,7 +38,7 @@ function getPlatformInfo(a: Pick<TaskHistoryRow, 'task_category' | 'task_title' 
   }
   if (cat === 'avvo_review' || cat === 'avvo_comment') return { key: 'avvo', label: 'Avvo' };
   if (cat === 'yelp_review') return { key: 'yelp', label: 'Yelp' };
-  if (cat === 'clutch_review') return { key: 'clutch', label: 'Clutch' };
+  if (cat === 'clutch_review' || cat === 'clutch_review_english') return { key: 'clutch', label: 'Clutch' };
   if (cat.startsWith('linkedin')) return { key: 'linkedin', label: 'LinkedIn' };
   if (cat === 'quora_upvote') return { key: 'quora', label: 'Quora' };
   if (cat === 'trustpilot_review') return { key: 'trustpilot', label: 'Trustpilot' };

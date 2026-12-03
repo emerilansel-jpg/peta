@@ -1941,3 +1941,27 @@ Code fixed and build verified. Frontend deploy pending (needs Cloudflare API tok
 - **Inspector:** PASSED
 - **Backup location:** `./backups/2026-12-DD_161312_gmaps-per-review-images/`
 - **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`
+
+
+## 2026-12-03 16:56 — Clutch.co Review Two-Tier Account Types ($15 English-Speaking vs $5 Anonymous/Random)
+
+- **Type:** CODING (DB MIGRATION + STRAIGHT ORDER UI + PETA WORKER/ADMIN QA)
+- **Status:** COMPLETED & LIVE — Applied to Supabase staging & prod DB, deployed to Cloudflare Pages (`peta` + `straight`), and pushed to GitHub
+- **Files touched:**
+  - `peta/supabase/migrations/20261203170000_clutch_two_tier_account_types.sql` (new — adds `'clutch_review_english'` at `1500` cents / `15000` IDR worker reward alongside `'clutch_review'` at `500` cents / `5000` IDR in `straight_pricing` and `straight_services`; consolidates duplicate `fn_create_clutch_review_order` overloads into single 9-param RPC with `p_account_type`; updates `fn_ensure_order_task`, `claim_task_assignment`, both `list_eligible_tasks_for_user` overloads with cross-tier URL dedup, `fn_client_update_broken_order_url`, and `admin_update_task`)
+  - `peta/src/modules/reddit/lib/api.ts` (`ClutchAccountType`, `accountType` in `ClutchReviewOrderInput`, passes `p_account_type`)
+  - `peta/src/modules/reddit/components/ServicePricingCard.tsx` (exposes `'clutch'` rows in Admin Finance Service Pricing)
+  - `peta/src/modules/reddit/pages/RedditNewOrder.tsx` (splits Clutch.co section into `English-Speaking Account ($15)` and `Anonymous / Random Account ($5)`, adds `?service=clutch-review-english` routing & interactive two-tier Account Type switcher inside `ClutchReviewOrderForm` with synced summary & confirmation modal)
+  - `peta/src/modules/reddit/pages/RedditOrders.tsx`, `peta/src/modules/reddit/pages/RedditOrderDetail.tsx`, `peta/src/modules/reddit/pages/admin/AdminOrders.tsx` (distinct labels/descriptions for `clutch_review_english` vs `clutch_review`)
+  - `peta/src/lib/api.ts`, `peta/src/pages/TaskDetail.tsx`, `peta/src/pages/Tasks.tsx`, `peta/src/pages/TaskHistory.tsx`, `peta/src/pages/admin/ApprovalQueue.tsx` (`TaskCategory` union + English-speaking country LinkedIn/Google + VPN SOP & non-anonymous checkbox vs anonymous/random SOP + admin verification banner)
+  - `peta/scripts/test-security-and-regression.mjs` (section #35 regression assertions while keeping check #17 green)
+- **Root cause:** Straight previously exposed only a single `clutch_review` tier ($5.00, Rp 5.000 worker reward) with generic Remain Anonymous instructions, providing no option to order reviews using verified accounts from English-speaking countries ($15.00, Rp 15.000 worker reward).
+- **Verification:**
+  - `npm test` (including check #17 and check #35), `tsc -b --noEmit`, and `eslint` on touched components PASSED cleanly.
+  - Applied `20261203170000_clutch_two_tier_account_types.sql` to staging (`duxzxizedtvnopfihllz`) first, then production (`yorlsgzsawchpeeazcvi`); verified live `straight_pricing`, `straight_services`, single `fn_create_clutch_review_order` signature, and `NOTIFY pgrst, 'reload schema'`.
+  - Built (`npm run build`) and deployed both Cloudflare Pages projects (`peta`: `https://14d0a6c8.peta-cvm.pages.dev`, `straight`: `https://2d2a70c2.straight-4dv.pages.dev`).
+  - Live Playwright verification confirmed both cards on `/new-order`, `$45.00` total (`3 x $15.00`) and live switch to `$15.00` (`3 x $5.00`) in `ClutchReviewOrderForm` + modal without placing a paid order, both rows in Admin Finance, `0px` horizontal overflow at `390px` mobile width, and clean PeTa `/admin/approvals` + `/tasks` load (`0` page errors).
+- **Next step:** none
+- **Inspector:** PASSED
+- **Backup location:** `./backups/20261203_164500_clutch-two-tier/`
+- **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`

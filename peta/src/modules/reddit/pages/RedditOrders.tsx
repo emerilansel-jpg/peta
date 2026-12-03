@@ -96,8 +96,13 @@ function serviceLabel(order: RedditOrderListItem) {
   if (targetType === 'yelp_review') {
     return { label: 'Yelp Reviews', metric: 'Reviews', value: Number(order.requested_upvotes || 0).toLocaleString(), icon: '⭐' };
   }
-  if (targetType === 'clutch_review') {
-    return { label: 'Clutch.co Reviews', metric: 'Reviews', value: Number(order.requested_upvotes || 0).toLocaleString(), icon: '⭐' };
+  if (targetType === 'clutch_review' || targetType === 'clutch_review_english') {
+    return {
+      label: targetType === 'clutch_review_english' ? 'Clutch.co Reviews (English Account)' : 'Clutch.co Reviews (Anonym/Random)',
+      metric: 'Reviews',
+      value: Number(order.requested_upvotes || 0).toLocaleString(),
+      icon: '⭐',
+    };
   }
   if (targetType === 'facebook_group_comment') {
     return { label: 'Facebook Group Comments', metric: 'Comments', value: Number(order.requested_upvotes || 0).toLocaleString(), icon: '💬' };
@@ -449,7 +454,7 @@ export function RedditOrders() {
                               <p className="font-semibold text-slate-900">
                                 <span className="mr-1">{service.icon}</span>#{order.id} {order.subreddit && (
                                   <span className="text-slate-500 font-normal">
-                                    · {order.target_type === 'youtube_upload' ? 'YouTube' : order.target_type === 'quora_upvote' ? 'Quora' : order.target_type === 'yelp_review' ? 'Yelp' : order.target_type === 'clutch_review' ? 'Clutch' : order.target_type === 'facebook_group_comment' ? 'Facebook Group' : (order.target_type === 'avvo_review' || order.target_type === 'avvo_comment') ? 'Avvo' : order.target_type === 'facebook_page_review' ? 'Facebook Review' : order.target_type === 'reseller_order' ? (order.subreddit || 'Social') : (order.target_type || 'upvote') === 'comment' ? order.subreddit : `r/${order.subreddit}`}
+                                    · {order.target_type === 'youtube_upload' ? 'YouTube' : order.target_type === 'quora_upvote' ? 'Quora' : order.target_type === 'yelp_review' ? 'Yelp' : order.target_type === 'clutch_review_english' ? 'Clutch (English)' : order.target_type === 'clutch_review' ? 'Clutch (Random)' : order.target_type === 'facebook_group_comment' ? 'Facebook Group' : (order.target_type === 'avvo_review' || order.target_type === 'avvo_comment') ? 'Avvo' : order.target_type === 'facebook_page_review' ? 'Facebook Review' : order.target_type === 'reseller_order' ? (order.subreddit || 'Social') : (order.target_type || 'upvote') === 'comment' ? order.subreddit : `r/${order.subreddit}`}
                                   </span>
                                 )}
                                 {order.drip_interval_hours && order.drip_interval_hours > 0 ? (

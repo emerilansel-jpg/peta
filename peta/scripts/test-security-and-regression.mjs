@@ -730,6 +730,45 @@ const latestApprovalQueueCode = fs.readFileSync(path.join(rootDir, 'src', 'pages
 assert.ok(latestApprovalQueueCode.includes('getReviewImagesByAssignmentIds'), 'ApprovalQueue must display assigned client photos during admin review');
 console.log('  ✓ Google Maps per-review image attachment & anti-duplication contracts verified.');
 
+console.log('\n[35/35] Verifying Clutch.co two-tier account type split ($15 English-speaking vs $5 anonymous/random)...');
+{
+  const clutchTierMigration = fs.readFileSync(
+    path.join(rootDir, 'supabase', 'migrations', '20261203170000_clutch_two_tier_account_types.sql'),
+    'utf8'
+  );
+  assert.ok(
+    clutchTierMigration.includes("'clutch_review_english'") &&
+    clutchTierMigration.includes('1500') &&
+    clutchTierMigration.includes('15000') &&
+    clutchTierMigration.includes("'clutch_review'") &&
+    clutchTierMigration.includes('500') &&
+    clutchTierMigration.includes('5000') &&
+    clutchTierMigration.includes('p_account_type text DEFAULT') &&
+    clutchTierMigration.includes('DROP FUNCTION IF EXISTS public.fn_create_clutch_review_order(text, integer, text, text, text, jsonb, text, integer)'),
+    'Migration 20261203170000 must define both Clutch pricing tiers, consolidate overloads, and set worker rewards (15000 / 5000)'
+  );
+  const straightApiSrc = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'lib', 'api.ts'), 'utf8');
+  assert.ok(
+    straightApiSrc.includes("export type ClutchAccountType = 'anonymous' | 'english'") &&
+    straightApiSrc.includes('p_account_type:'),
+    'Straight API must pass p_account_type when creating Clutch review orders'
+  );
+  const newOrderSrc = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'pages', 'RedditNewOrder.tsx'), 'utf8');
+  assert.ok(
+    newOrderSrc.includes("id: 'clutch-review-english'") &&
+    newOrderSrc.includes("id: 'clutch-review'") &&
+    newOrderSrc.includes('English-Speaking Account ($15)') &&
+    newOrderSrc.includes('Anonymous / Random Account ($5)'),
+    'Straight NewOrder must list both $15 English-Speaking and $5 Anonymous/Random Clutch cards'
+  );
+  const taskDetailSrc = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'TaskDetail.tsx'), 'utf8');
+  assert.ok(
+    taskDetailSrc.includes("category === 'clutch_review_english'") &&
+    taskDetailSrc.includes('SOP CLUTCH.CO (TIER AKUN NEGARA ENGLISH-SPEAKING)'),
+    'TaskDetail must differentiate English-speaking Clutch SOP and submission confirmation'
+  );
+  console.log('  ✓ Clutch.co two-tier account type contracts verified.');
+}
 
 											console.log('===================================================');
 										console.log('ALL SECURITY AND QA REGRESSION CHECKS PASSED (100%)');

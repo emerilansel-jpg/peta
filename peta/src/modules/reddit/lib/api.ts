@@ -273,10 +273,13 @@ export async function createYelpReviewOrder(input: YelpReviewOrderInput) {
   return data;
 }
 
+export type ClutchAccountType = 'anonymous' | 'english';
+
 export interface ClutchReviewOrderInput {
   targetUrl: string;
   quantity: number;
   notes?: string | null;
+  accountType?: ClutchAccountType;
   reviewMode?: 'brief' | 'custom';
   reviewBrief?: string | null;
   reviewDrafts?: { comment_text: string }[] | null;
@@ -284,7 +287,7 @@ export interface ClutchReviewOrderInput {
   dripIntervalHours?: number;
 }
 
-// Create a Clutch.co review order via RPC ($5.00 per review).
+// Create a Clutch.co review order via RPC ($5.00 anonymous/random or $15.00 English-speaking account per review).
 export async function createClutchReviewOrder(input: ClutchReviewOrderInput) {
   const { data, error } = await supabase.rpc('fn_create_clutch_review_order', {
     p_target_url: input.targetUrl,
@@ -295,6 +298,7 @@ export async function createClutchReviewOrder(input: ClutchReviewOrderInput) {
     p_review_drafts: input.reviewDrafts && input.reviewDrafts.length > 0 ? input.reviewDrafts : null,
     p_request_id: input.requestId || null,
     p_drip_interval_hours: input.dripIntervalHours || 0,
+    p_account_type: input.accountType || 'anonymous',
   });
 
   if (error) {

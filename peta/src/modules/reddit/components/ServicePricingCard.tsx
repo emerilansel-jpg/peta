@@ -64,13 +64,13 @@ export function ServicePricingCard() {
         <p className="text-sm text-slate-500">Pricing table not found yet — run the <code className="text-xs">straight_pricing</code> migration, then refresh.</p>
       ) : (
         <div className="space-y-5">
-          {(['reddit', 'forum', 'youtube', 'linkedin'] as const).map((platform) => {
+          {(['reddit', 'forum', 'youtube', 'linkedin', 'clutch'] as const).map((platform) => {
             const rows = pricing.filter((r) => r.platform === platform);
             if (!rows.length) return null;
             return (
               <div key={platform}>
                 <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
-                  {platform === 'reddit' ? 'Reddit' : platform === 'forum' ? 'Other forums' : platform === 'youtube' ? 'YouTube' : 'LinkedIn'}
+                  {platform === 'reddit' ? 'Reddit' : platform === 'forum' ? 'Other forums' : platform === 'youtube' ? 'YouTube' : platform === 'clutch' ? 'Clutch.co' : 'LinkedIn'}
                 </p>
                 <div className="space-y-2">
                   {rows.map((row) => (
