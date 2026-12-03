@@ -195,6 +195,7 @@ interface Service {
   iconColor: string;
   serviceKey?: string;
   dynamicSlug?: string;
+  serviceCategory?: string;
 }
 
 const SERVICES: Service[] = [
@@ -241,6 +242,18 @@ const SERVICES: Service[] = [
     badge: 'New',
     iconBg: 'bg-emerald-100',
     iconColor: 'text-emerald-600',
+  },
+  {
+    id: 'google-maps-review-targeted',
+    platform: 'Google',
+    name: 'Maps Reviews (Location Targeted)',
+    icon: MapPin,
+    description: 'Google Maps reviews targeted to a specific city/state ($6.00/review)',
+    status: 'active',
+    badge: 'Targeted City/State',
+    iconBg: 'bg-emerald-100',
+    iconColor: 'text-emerald-700',
+    dynamicSlug: 'google_maps_review_targeted',
   },
   {
     id: 'linkedin-like',
@@ -343,6 +356,18 @@ const SERVICES: Service[] = [
     dynamicSlug: 'facebook_page_review',
   },
   {
+    id: 'facebook-group-comment',
+    platform: 'Facebook',
+    name: 'Facebook Group Comments',
+    icon: MessageSquare,
+    description: 'Direct helpful comments inside niche Facebook Groups ($5.00/comment)',
+    status: 'active',
+    badge: 'Direct Group Posts',
+    iconBg: 'bg-blue-100',
+    iconColor: 'text-blue-700',
+    dynamicSlug: 'facebook_group_comment',
+  },
+  {
     id: 'avvo-comment',
     platform: 'Avvo',
     name: 'Avvo Review',
@@ -364,6 +389,18 @@ const SERVICES: Service[] = [
     badge: 'New',
     iconBg: 'bg-blue-100',
     iconColor: 'text-blue-600',
+  },
+  {
+    id: 'forum-comment',
+    platform: 'Forums',
+    name: 'Forum & Discussion Comments',
+    icon: MessageSquare,
+    description: 'Contextual comments on niche forums and discussion threads ($5.00/comment)',
+    status: 'active',
+    badge: 'Contextual Placement',
+    iconBg: 'bg-blue-100',
+    iconColor: 'text-blue-700',
+    dynamicSlug: 'forum_comment',
   },
   {
     id: 'reddit-share',
@@ -825,6 +862,52 @@ export function RedditNewOrder() {
   );
 }
 
+// Map a dynamic catalog row onto its matching category section so newly added
+// admin services never dump into "Custom & Added Services" across unrelated tabs.
+function dynamicRecordToServiceCard(ds: StraightServiceRecord): Service {
+  const rawPlatform = (ds.platform || '').trim().toLowerCase();
+  const isReview = ds.category === 'review';
+  const platformMap: Record<string, { platform: string; icon: ElementType; iconBg: string; iconColor: string }> = {
+    google: { platform: 'Google', icon: isReview ? MapPin : Star, iconBg: 'bg-emerald-100', iconColor: 'text-emerald-700' },
+    clutch: { platform: 'Clutch', icon: Star, iconBg: 'bg-indigo-100', iconColor: 'text-indigo-700' },
+    facebook: { platform: 'Facebook', icon: isReview ? Star : MessageSquare, iconBg: 'bg-blue-100', iconColor: 'text-blue-700' },
+    forum: { platform: 'Forums', icon: MessageSquare, iconBg: 'bg-blue-100', iconColor: 'text-blue-700' },
+    forums: { platform: 'Forums', icon: MessageSquare, iconBg: 'bg-blue-100', iconColor: 'text-blue-700' },
+    avvo: { platform: 'Avvo', icon: isReview ? Star : MessageSquare, iconBg: 'bg-indigo-100', iconColor: 'text-indigo-700' },
+    yelp: { platform: 'Yelp', icon: Star, iconBg: 'bg-red-100', iconColor: 'text-red-700' },
+    trustpilot: { platform: 'Trustpilot', icon: Star, iconBg: 'bg-emerald-100', iconColor: 'text-emerald-700' },
+    quora: { platform: 'Quora', icon: ArrowUp, iconBg: 'bg-red-100', iconColor: 'text-red-700' },
+    linkedin: { platform: 'LinkedIn', icon: Users, iconBg: 'bg-blue-100', iconColor: 'text-blue-700' },
+    youtube: { platform: 'YouTube', icon: PlayCircle, iconBg: 'bg-red-100', iconColor: 'text-red-600' },
+    reddit: { platform: 'Reddit', icon: MessageSquare, iconBg: 'bg-orange-100', iconColor: 'text-orange-600' },
+    twitter: { platform: 'X (Twitter)', icon: MessageSquare, iconBg: 'bg-slate-100', iconColor: 'text-slate-700' },
+    x: { platform: 'X (Twitter)', icon: MessageSquare, iconBg: 'bg-slate-100', iconColor: 'text-slate-700' },
+    tiktok: { platform: 'Short-Form Video', icon: PlayCircle, iconBg: 'bg-red-100', iconColor: 'text-red-700' },
+    video: { platform: 'Short-Form Video', icon: PlayCircle, iconBg: 'bg-red-100', iconColor: 'text-red-700' },
+    social: { platform: 'Social', icon: Users, iconBg: 'bg-indigo-100', iconColor: 'text-indigo-700' },
+  };
+  const mapped = platformMap[rawPlatform] || {
+    platform: 'CustomAdded',
+    icon: Sparkles,
+    iconBg: 'bg-orange-100',
+    iconColor: 'text-orange-600',
+  };
+  const label = ds.platform ? ds.platform.charAt(0).toUpperCase() + ds.platform.slice(1) : 'Custom';
+  return {
+    id: ds.slug.replace(/_/g, '-'),
+    platform: mapped.platform,
+    name: ds.name,
+    icon: mapped.icon,
+    description: `${label} · ${formatUSD(ds.unit_price_cents)}/unit`,
+    status: 'active',
+    badge: ds.badge_text || 'Live',
+    iconBg: mapped.iconBg,
+    iconColor: mapped.iconColor,
+    dynamicSlug: ds.slug,
+    serviceCategory: ds.category,
+  };
+}
+
 // ============================================================
 // View 1: Service Selector
 // ============================================================
@@ -841,12 +924,28 @@ function ServiceSelector({
 }) {
   const [activeFilter, setActiveFilter] = useState<'all' | 'reviews' | 'forum' | 'facebook' | 'avvo' | 'yelp' | 'clutch' | 'google' | 'linkedin' | 'trustpilot' | 'quora' | 'social' | 'video' | 'twitter'>('all');
 
+  const extraDynamicServices: Service[] = dynamicServices
+    .filter((ds) => ds.enabled && !SERVICES.some((s) => s.id === ds.slug || s.id === ds.slug.replace(/_/g, '-') || s.dynamicSlug === ds.slug))
+    .map(dynamicRecordToServiceCard);
+
+  const combinedServices = [...services, ...extraDynamicServices];
+
   // Hide paused services entirely — admin turned them off.
   // Reddit cards show when pricing matrix has them enabled.
-  const visible = services.filter((s) => {
+  const visible = combinedServices.filter((s) => {
     if (s.status === 'paused') return false;
     if (activeFilter === 'reviews') {
-      return s.id === 'google-maps-review' || s.id === 'trustpilot-review' || s.id === 'yelp-review' || s.id === 'clutch-review' || s.id === 'clutch-review-english' || s.id === 'facebook-page-review' || s.id === 'avvo-comment';
+      return (
+        s.serviceCategory === 'review' ||
+        s.id === 'google-maps-review' ||
+        s.id === 'google-maps-review-targeted' ||
+        s.id === 'trustpilot-review' ||
+        s.id === 'yelp-review' ||
+        s.id === 'clutch-review' ||
+        s.id === 'clutch-review-english' ||
+        s.id === 'facebook-page-review' ||
+        s.id === 'avvo-comment'
+      );
     }
     if (activeFilter === 'forum') {
       return s.platform === 'Forums';
@@ -902,10 +1001,7 @@ function ServiceSelector({
   const facebookServices = visible.filter((s) => s.platform === 'Facebook');
   const avvoServices = visible.filter((s) => s.platform === 'Avvo');
   const customServices = visible.filter((s) => s.platform === 'Custom');
-
-  const customDynamic = dynamicServices.filter(
-    (ds) => ds.enabled && !SERVICES.some((s) => s.id === ds.slug || s.id === ds.slug.replace(/_/g, '-') || s.dynamicSlug === ds.slug)
-  );
+  const customDynamicServices = visible.filter((s) => s.platform === 'CustomAdded');
 
   return (
     <div className="p-6 md:p-10 max-w-6xl mx-auto">
@@ -1177,40 +1273,27 @@ function ServiceSelector({
         </div>
       )}
 
-      {/* Dynamic & Custom Added Services from Admin Catalog */}
-      {customDynamic.length > 0 && (
+      {/* Uncategorized dynamic services from Admin Catalog (unknown platforms only) */}
+      {customDynamicServices.length > 0 && (
         <div className="mb-10">
           <div className="flex items-center gap-3 mb-4">
             <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">Custom & Added Services</h2>
             <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">Live</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {customDynamic.map((ds) => (
-              <button
-                key={ds.id}
-                type="button"
-                onClick={() => onSelectDynamic && onSelectDynamic(ds)}
-                className="group text-left relative p-5 rounded-2xl border-2 transition-all border-emerald-300 bg-white hover:border-emerald-500 hover:shadow-lg ring-1 ring-emerald-100"
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
-                    <Sparkles size={20} />
-                  </div>
-                  {ds.badge_text && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 uppercase tracking-wider">
-                      {ds.badge_text}
-                    </span>
-                  )}
-                </div>
-                <h3 className="font-bold text-slate-900 text-base mb-1">{ds.name}</h3>
-                <p className="text-xs text-slate-500 line-clamp-2 mb-3 capitalize">
-                  Platform: {ds.platform} · {formatUSD(ds.unit_price_cents)}/unit
-                </p>
-                <div className="flex items-center gap-1 text-xs font-semibold text-emerald-600 group-hover:gap-1.5 transition-all">
-                  <span>Order now</span>
-                  <ArrowRight size={12} />
-                </div>
-              </button>
+            {customDynamicServices.map((s) => (
+              <ServiceCard
+                key={s.id}
+                service={s}
+                onClick={() => {
+                  const raw = dynamicServices.find((ds) => ds.slug === s.dynamicSlug);
+                  if (raw && onSelectDynamic) {
+                    onSelectDynamic(raw);
+                  } else {
+                    onSelect(s);
+                  }
+                }}
+              />
             ))}
           </div>
         </div>

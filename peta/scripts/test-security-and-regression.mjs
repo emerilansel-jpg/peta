@@ -770,6 +770,20 @@ console.log('\n[35/35] Verifying Clutch.co two-tier account type split ($15 Engl
   console.log('  ✓ Clutch.co two-tier account type contracts verified.');
 }
 
+console.log('\n[36/36] Verifying platform category placement for dynamic catalog services...');
+{
+  const newOrderCatalogSrc = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'pages', 'RedditNewOrder.tsx'), 'utf8');
+  assert.ok(
+    newOrderCatalogSrc.includes("dynamicSlug: 'google_maps_review_targeted'") &&
+    newOrderCatalogSrc.includes("dynamicSlug: 'facebook_group_comment'") &&
+    newOrderCatalogSrc.includes("dynamicSlug: 'forum_comment'") &&
+    newOrderCatalogSrc.includes('dynamicRecordToServiceCard') &&
+    newOrderCatalogSrc.includes("s.platform === 'CustomAdded'"),
+    'All known-platform dynamic services must render inside their platform section and obey category filters'
+  );
+  console.log('  ✓ Platform category placement & dynamic filtering contracts verified.');
+}
+
 											console.log('===================================================');
 										console.log('ALL SECURITY AND QA REGRESSION CHECKS PASSED (100%)');
 										console.log('===================================================');

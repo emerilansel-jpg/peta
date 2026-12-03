@@ -1965,3 +1965,21 @@ Code fixed and build verified. Frontend deploy pending (needs Cloudflare API tok
 - **Inspector:** PASSED
 - **Backup location:** `./backups/20261203_164500_clutch-two-tier/`
 - **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`
+
+
+## 2026-12-03 17:42 — Dynamic Catalog Category Placement & Filter Isolation
+
+- **Type:** CODING (FRONTEND UX + FILTER ARCHITECTURE)
+- **Status:** COMPLETED & LIVE — Deployed to Cloudflare Pages (`peta` + `straight`) and pushed to GitHub
+- **Files touched:**
+  - `peta/src/modules/reddit/pages/RedditNewOrder.tsx` (adds `google-maps-review-targeted` under `Google`, `facebook-group-comment` under `Facebook`, and `forum-comment` under `Forums`; adds `dynamicRecordToServiceCard` helper so any enabled `straight_services` item maps to its canonical platform grid and respects `activeFilter`; hides `Custom & Added Services` whenever empty or another category pill is active)
+  - `peta/scripts/test-security-and-regression.mjs` (section #36 catalog placement assertions)
+- **Root cause:** `customDynamic` in `ServiceSelector` dropped dynamic catalog items not matched in static `SERVICES` (`google_maps_review_targeted`, `facebook_group_comment`, `forum_comment`) into `Custom & Added Services` and never filtered `customDynamic` against `activeFilter`, causing cards from other platforms to leak below every category filter pill.
+- **Verification:**
+  - `npm test` (checks #1..#36), `tsc -b --noEmit`, and `npm run build` PASSED.
+  - Deployed `peta` (`https://32cce859.peta-cvm.pages.dev`) and `straight` (`https://e8dd7c86.straight-4dv.pages.dev`).
+  - Live Playwright check on `https://www.straight.ltd/new-order` confirmed `ALL_TAB_CUSTOM_COUNT=0`, `Clutch`, `Google`, `Facebook`, and `Forums` tabs each display only their matching services (`Maps Reviews (Location Targeted)` under Google, `Facebook Group Comments` under Facebook, `Forum & Discussion Comments` under Forums, both Clutch tiers under Clutch) with `0` page/console errors and verified `DynamicServiceOrderForm` opening for each dynamic service.
+- **Next step:** none
+- **Inspector:** PASSED
+- **Backup location:** `./backups/20261203_173700_catalog-category-placement/`
+- **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`
