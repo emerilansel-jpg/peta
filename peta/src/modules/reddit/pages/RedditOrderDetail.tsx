@@ -45,8 +45,10 @@ import {
   getOrderDeliveryProofs,
   getOrderCancellationPreview,
   getOrderCommentDrafts,
+  getOrderReviewImages,
   getOrderProgress,
   type OrderProgressEvent,
+  type OrderReviewImage,
   isInvalidOrSearchForumUrl,
   verifyForumThreadUrl,
   type ClientOrderHealth,
@@ -439,6 +441,7 @@ export function RedditOrderDetail() {
   const [proofs, setProofs] = useState<OrderDeliveryProof[]>([]);
   const [progressEvents, setProgressEvents] = useState<OrderProgressEvent[]>([]);
   const [commentDrafts, setCommentDrafts] = useState<Array<{ id: string; draft_index: number; comment_text: string }>>([]);
+  const [reviewImages, setReviewImages] = useState<OrderReviewImage[]>([]);
   const [activeLightboxImg, setActiveLightboxImg] = useState<string | null>(null);
   const [cancellationPreview, setCancellationPreview] = useState<{
     ok: boolean;
@@ -624,18 +627,20 @@ export function RedditOrderDetail() {
         });
       }
 
-      const [p, cancelPrev, healthList, progress, drafts] = await Promise.all([
+      const [p, cancelPrev, healthList, progress, drafts, revImages] = await Promise.all([
         getOrderDeliveryProofs(parseInt(orderId)),
         getOrderCancellationPreview(parseInt(orderId)),
         getClientOrdersHealth(parseInt(orderId)),
         getOrderProgress(parseInt(orderId)),
         getOrderCommentDrafts(parseInt(orderId)),
+        getOrderReviewImages(parseInt(orderId)),
       ]);
       setProofs(p);
       setCancellationPreview(cancelPrev);
       setOrderHealth(healthList[0] || null);
       setProgressEvents(progress);
       setCommentDrafts(drafts);
+      setReviewImages(revImages);
     } catch {
       toast.error('Failed to load order');
     } finally {
@@ -785,13 +790,73 @@ export function RedditOrderDetail() {
               <h2 className="font-bold text-slate-900">Review / comment texts</h2>
             </div>
             <ul className="divide-y divide-slate-100">
-              {commentDrafts.map((draft) => (
-                <li key={draft.id} className="px-5 py-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Text #{draft.draft_index + 1}</p>
-                  <p className="text-sm text-slate-800 whitespace-pre-line">{draft.comment_text}</p>
-                </li>
-              ))}
+              {commentDrafts.map((draft) => {
+                const pairedImg = reviewImages.find((img) => img.draft_index === draft.draft_index);
+                return (
+                  <li key={draft.id} className="px-5 py-3 flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">
+                        Text #{draft.draft_index + 1}
+                      </p>
+                      <p className="text-sm text-slate-800 whitespace-pre-line">{draft.comment_text}</p>
+                    </div>
+                    {pairedImg && pairedImg.signedUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveLightboxImg(pairedImg.signedUrl!)}
+                        className="shrink-0 group flex flex-col items-center gap-1"
+                        title={`Attached photo for Review #${draft.draft_index + 1}`}
+                      >
+                        <img
+                          src={pairedImg.signedUrl}
+                          alt={`Review #${draft.draft_index + 1}`}
+                          className="w-16 h-16 rounded-lg object-cover ring-1 ring-slate-200 group-hover:ring-emerald-500 transition"
+                        />
+                        <span className="text-[10px] font-semibold text-emerald-700">
+                          {pairedImg.assignment_id ? 'Assigned' : 'Queued'}
+                        </span>
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
+          </section>
+        )}
+
+        {reviewImages.filter((img) => img.draft_index === null || commentDrafts.length === 0).length > 0 && (
+          <section className="mb-6 bg-white rounded-2xl ring-1 ring-slate-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Eye size={17} className="text-emerald-600" />
+                <h2 className="font-bold text-slate-900">Attached review photos</h2>
+              </div>
+              <span className="text-xs text-slate-500">1 unique photo per reviewer</span>
+            </div>
+            <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {reviewImages
+                .filter((img) => img.draft_index === null || commentDrafts.length === 0)
+                .map((img) => (
+                  <button
+                    key={img.id}
+                    type="button"
+                    onClick={() => img.signedUrl && setActiveLightboxImg(img.signedUrl)}
+                    className="rounded-xl overflow-hidden ring-1 ring-slate-200 hover:ring-emerald-500 text-left bg-slate-50 transition"
+                  >
+                    {img.signedUrl ? (
+                      <img src={img.signedUrl} alt={`Photo #${img.image_index}`} className="w-full h-24 object-cover bg-white" />
+                    ) : (
+                      <div className="w-full h-24 bg-slate-100 flex items-center justify-center text-xs text-slate-400">Unavailable</div>
+                    )}
+                    <div className="px-2.5 py-1.5 flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-slate-700">Photo #{img.image_index}</span>
+                      <span className={img.assignment_id ? 'text-emerald-700 font-semibold' : 'text-slate-500'}>
+                        {img.assignment_id ? 'Assigned' : 'Queued'}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+            </div>
           </section>
         )}
 

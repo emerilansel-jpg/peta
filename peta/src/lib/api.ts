@@ -1862,6 +1862,32 @@ export async function getReviewImageSignedUrl(storagePath: string): Promise<stri
   return data?.signedUrl || null;
 }
 
+export async function getReviewImagesByAssignmentIds(
+  assignmentIds: string[],
+): Promise<Record<string, { url: string; imageIndex: number }>> {
+  const uniqueIds = Array.from(new Set(assignmentIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return {};
+
+  const { data, error } = await supabase
+    .from('reddit_order_review_images')
+    .select('assignment_id, image_index, storage_path')
+    .in('assignment_id', uniqueIds);
+
+  if (error || !data) return {};
+
+  const result: Record<string, { url: string; imageIndex: number }> = {};
+  await Promise.all(
+    (data as Array<{ assignment_id: string | null; image_index: number; storage_path: string }>).map(async (row) => {
+      if (!row.assignment_id) return;
+      const url = await getReviewImageSignedUrl(row.storage_path);
+      if (url) {
+        result[row.assignment_id] = { url, imageIndex: row.image_index };
+      }
+    }),
+  );
+  return result;
+}
+
 // Send a TEST broadcast to a single recipient (typically the admin themselves)
 // before blasting to the full audience. Returns whether the email actually
 // went out via Resend.

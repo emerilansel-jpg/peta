@@ -317,9 +317,71 @@ export async function createClutchReviewOrder(input: ClutchReviewOrderInput) {
   return data;
 }
 
+export const ALLOWED_REVIEW_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const MAX_REVIEW_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_GOOGLE_MAPS_REVIEW_PHOTOS = 20;
+
+export interface ReviewImageAttachItem {
+  storagePath: string;
+  draftIndex?: number | null;
+  fileHash?: string | null;
+}
+
+export interface OrderReviewImage {
+  id: string;
+  order_id: number;
+  image_index: number;
+  draft_index: number | null;
+  storage_path: string;
+  assignment_id: string | null;
+  file_hash: string | null;
+  signedUrl: string | null;
+}
+
+/**
+ * Computes a deterministic SHA-256 hex digest for an uploaded image file so
+ * duplicate photos cannot be attached across multiple workers on the same order.
+ */
+export async function computeReviewImageHash(file: File): Promise<string> {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const buf = await file.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Fallback below when WebCrypto subtle digest is unavailable.
+  }
+  return `meta:${file.name}:${file.size}:${file.lastModified}`;
+}
+
+/**
+ * Validates file type/size and rejects duplicate image content against existingHashes.
+ */
+export async function validateAndHashReviewImage(
+  file: File,
+  existingHashes: Iterable<string>,
+): Promise<{ hash: string }> {
+  if (!ALLOWED_REVIEW_IMAGE_TYPES.includes(file.type as (typeof ALLOWED_REVIEW_IMAGE_TYPES)[number])) {
+    throw new Error(`${file.name}: only JPG, PNG, or WEBP is allowed.`);
+  }
+  if (file.size > MAX_REVIEW_IMAGE_BYTES) {
+    throw new Error(`${file.name}: max 5 MB per photo.`);
+  }
+  const hash = await computeReviewImageHash(file);
+  const hashSet = new Set(existingHashes);
+  if (hashSet.has(hash)) {
+    throw new Error(`${file.name}: duplicate photo detected — each reviewer must receive a unique image.`);
+  }
+  return { hash };
+}
+
 export async function uploadGoogleMapsReviewImage(orderId: number, file: File, index: number): Promise<string> {
   const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-  const path = `${orderId}/${Date.now()}-${index}.${ext}`;
+  const nonce = Math.random().toString(36).slice(2, 6);
+  const path = `${orderId}/${Date.now()}-${index}-${nonce}.${ext}`;
   const { error } = await supabase.storage.from('review-images').upload(path, file, {
     contentType: file.type,
     upsert: false,
@@ -330,14 +392,52 @@ export async function uploadGoogleMapsReviewImage(orderId: number, file: File, i
 
 export async function attachGoogleMapsReviewImages(
   orderId: number,
-  storagePaths: string[]
+  itemsOrPaths: string[] | ReviewImageAttachItem[],
 ): Promise<{ ok: boolean; added: number; total: number }> {
-  const { data, error } = await supabase.rpc('fn_attach_review_images', {
-    p_order_id: orderId,
-    p_storage_paths: storagePaths,
-  });
+  if (!itemsOrPaths.length) {
+    return { ok: true, added: 0, total: 0 };
+  }
+  const isLegacyStrings = typeof itemsOrPaths[0] === 'string';
+  const payload = isLegacyStrings
+    ? {
+        p_order_id: orderId,
+        p_storage_paths: itemsOrPaths as string[],
+      }
+    : {
+        p_order_id: orderId,
+        p_items: (itemsOrPaths as ReviewImageAttachItem[]).map((item) => ({
+          storage_path: item.storagePath,
+          draft_index: item.draftIndex ?? null,
+          file_hash: item.fileHash ?? null,
+        })),
+      };
+
+  const { data, error } = await supabase.rpc('fn_attach_review_images', payload);
   if (error) throw new Error(error.message || 'Failed to attach review images');
   return data as { ok: boolean; added: number; total: number };
+}
+
+export async function getOrderReviewImages(orderId: number): Promise<OrderReviewImage[]> {
+  const { data, error } = await supabase
+    .from('reddit_order_review_images')
+    .select('id, order_id, image_index, draft_index, storage_path, assignment_id, file_hash')
+    .eq('order_id', orderId)
+    .order('image_index', { ascending: true });
+  if (error || !data) return [];
+
+  const rows = data as Array<Omit<OrderReviewImage, 'signedUrl'>>;
+  const withUrls = await Promise.all(
+    rows.map(async (row) => {
+      const { data: signed } = await supabase.storage
+        .from('review-images')
+        .createSignedUrl(row.storage_path, 60 * 60);
+      return {
+        ...row,
+        signedUrl: signed?.signedUrl || null,
+      };
+    }),
+  );
+  return withUrls;
 }
 
 export interface GoogleMapsReviewOrderInput {

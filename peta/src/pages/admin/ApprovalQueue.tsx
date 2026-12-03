@@ -7,7 +7,7 @@ import { Button } from '../../components/Button';
 import { CardSkeleton } from '../../components/Skeleton';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { supabase } from '../../lib/supabase';
-import { adminApproveAssignment, adminRejectAssignment, adminRevertAssignment, adminRepairAssignmentUserId, sendTaskApprovedEmail, sendPetaEmail, adminReviewAssignmentVisibility } from '../../lib/api';
+import { adminApproveAssignment, adminRejectAssignment, adminRevertAssignment, adminRepairAssignmentUserId, sendTaskApprovedEmail, sendPetaEmail, adminReviewAssignmentVisibility, getReviewImagesByAssignmentIds } from '../../lib/api';
 import { toast } from '../../components/Toast';
 
 // ─── Multi-proof helpers (proof_media jsonb, additive to legacy cols) ───
@@ -232,6 +232,16 @@ export function AdminApprovalQueue() {
   const rejectedHistory = history.filter((h) => h.status === 'rejected');
   const revertedHistory = history.filter((h) => h.status === 'reverted');
   const visibleHistory = view === 'approved' ? approvedHistory : view === 'rejected' ? rejectedHistory : revertedHistory;
+
+  const gmapsAssignmentIds = (view === 'pending' ? filteredAssignments : visibleHistory)
+    .filter((a: any) => a.tasks?.task_category === 'google_maps_review' || a.tasks?.task_category === 'google_maps_review_targeted')
+    .map((a: any) => String(a.id));
+
+  const { data: reviewImageMap = {} } = useQuery({
+    queryKey: ['approvalReviewImages', gmapsAssignmentIds.join(',')],
+    queryFn: () => getReviewImagesByAssignmentIds(gmapsAssignmentIds),
+    enabled: gmapsAssignmentIds.length > 0,
+  });
 
   const approveMutation = useMutation({
     mutationFn: async (a: any) => {
@@ -885,7 +895,7 @@ export function AdminApprovalQueue() {
                     </div>
                   )}
 
-                  {a.tasks?.task_category === 'google_maps_review' && (
+                  {(a.tasks?.task_category === 'google_maps_review' || a.tasks?.task_category === 'google_maps_review_targeted') && (
                     <div className="mt-2.5 p-2 rounded-lg bg-emerald-50 ring-1 ring-emerald-300 text-xs text-emerald-950">
                       <p className="font-bold text-emerald-900 flex items-center gap-1">
                         📍 Google Maps Review Check:
@@ -894,6 +904,20 @@ export function AdminApprovalQueue() {
                         Nama Google Reviewer yang disubmit: <b className="font-mono bg-white px-1.5 py-0.5 rounded border border-emerald-300">{a.reddit_accounts?.username || a.submitted_username}</b>.
                         Pastikan screenshot membuktikan ulasan sudah tayang publik dengan rating bintang 5 di listing Google Maps target.
                       </p>
+                      {reviewImageMap[a.id] && (
+                        <div className="mt-2 flex items-center gap-2.5 pt-2 border-t border-emerald-200/80">
+                          <button
+                            type="button"
+                            onClick={() => setLightbox({ src: reviewImageMap[a.id].url, caption: `Foto Klien #${reviewImageMap[a.id].imageIndex} untuk ${a.reddit_accounts?.username || a.submitted_username || 'worker'}` })}
+                            className="shrink-0 w-12 h-12 rounded-lg overflow-hidden ring-1 ring-emerald-400 bg-white hover:opacity-90"
+                          >
+                            <img src={reviewImageMap[a.id].url} alt="Foto klien" className="w-full h-full object-cover" />
+                          </button>
+                          <p className="text-[11px] text-emerald-900 font-semibold leading-snug">
+                            📷 Foto klien #{reviewImageMap[a.id].imageIndex} wajib ikut dilampirkan worker pada review Google Maps-nya.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
 

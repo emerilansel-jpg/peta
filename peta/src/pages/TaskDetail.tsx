@@ -125,7 +125,7 @@ export function TaskDetail() {
   const isLinkedInComment = category === 'linkedin_comment';
   const isLinkedIn = isLinkedInLike || isLinkedInFollow || isLinkedInComment;
   const isTrustpilotReview = category === 'trustpilot_review';
-  const isGoogleMapsReview = category === 'google_maps_review';
+  const isGoogleMapsReview = category === 'google_maps_review' || category === 'google_maps_review_targeted';
   const isYelpReview = category === 'yelp_review';
   const isClutchReview = category === 'clutch_review';
   const isFacebookGroupComment = category === 'facebook_group_comment';
@@ -145,6 +145,31 @@ export function TaskDetail() {
   // Google Maps review: client-supplied photo bound to MY assignment at claim
   // time (migration 20261120000000). Each reviewer gets a distinct photo.
   const [reviewImage, setReviewImage] = React.useState<{ path: string; url: string } | null>(null);
+  const [downloadingReviewPhoto, setDownloadingReviewPhoto] = React.useState(false);
+
+  const handleDownloadReviewPhoto = async () => {
+    if (!reviewImage?.url || downloadingReviewPhoto) return;
+    setDownloadingReviewPhoto(true);
+    try {
+      const resp = await fetch(reviewImage.url);
+      if (!resp.ok) throw new Error('download_failed');
+      const blob = await resp.blob();
+      const ext = reviewImage.path.split('.').pop()?.replace(/[^a-z0-9]/gi, '') || 'jpg';
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `google-maps-review-photo.${ext}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      toast.success('Foto berhasil diunduh! Lampirkan pada ulasan Google Maps kamu.');
+    } catch {
+      window.open(reviewImage.url, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloadingReviewPhoto(false);
+    }
+  };
   React.useEffect(() => {
     if (!isGoogleMapsReview || !assignmentId || !taskId) return;
     let cancelled = false;
@@ -1213,6 +1238,39 @@ export function TaskDetail() {
                           </p>
                         </div>
                       )}
+                      {reviewImage && (
+                        <div className="p-3.5 rounded-xl bg-orange-50 ring-2 ring-orange-300 text-xs text-orange-950">
+                          <p className="font-extrabold text-orange-900 mb-1.5 flex items-center gap-1">
+                            📷 FOTO DARI KLIEN — WAJIB DIPAKAI DI ULASAN
+                          </p>
+                          <img
+                            src={reviewImage.url}
+                            alt="Foto produk dari klien"
+                            className="w-full max-h-56 object-contain bg-white rounded-lg ring-1 ring-orange-200 mb-2"
+                          />
+                          <p className="leading-relaxed mb-2">
+                            Unduh dan lampirkan <b>foto ini</b> saat memposting ulasan Google Maps kamu. Foto ini khusus untuk slot kamu — worker lain mendapat foto berbeda sehingga aman dari duplikasi.
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={handleDownloadReviewPhoto}
+                              disabled={downloadingReviewPhoto}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-[11px] font-bold"
+                            >
+                              <Download size={12} /> {downloadingReviewPhoto ? 'Mengunduh...' : 'Unduh foto'}
+                            </button>
+                            <a
+                              href={reviewImage.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white ring-1 ring-orange-300 text-orange-900 text-[11px] font-bold hover:bg-orange-100/60"
+                            >
+                              <ExternalLink size={12} /> Buka ukuran penuh
+                            </a>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 }
@@ -1432,28 +1490,18 @@ export function TaskDetail() {
           {isGoogleMapsReview ? (
             <div className="mt-3">
               {reviewImage && (
-                <div className="p-3.5 mb-3 rounded-xl bg-orange-50 ring-2 ring-orange-300 text-xs text-orange-950">
-                  <p className="font-extrabold text-orange-900 mb-1.5 flex items-center gap-1">
-                    📷 FOTO DARI KLIEN — WAJIB DIPAKAI
-                  </p>
-                  <img
-                    src={reviewImage.url}
-                    alt="Foto produk dari klien"
-                    className="w-full max-h-56 object-contain bg-white rounded-lg ring-1 ring-orange-200 mb-2"
-                  />
-                  <p className="leading-relaxed mb-2">
-                    Lampirkan <b>foto ini</b> ke ulasan Google Maps kamu. Foto ini khusus buat kamu — reviewer lain
-                    otomatis dapat foto yang berbeda, jadi dijamin tidak ada yang sama.
-                  </p>
-                  <a
-                    href={reviewImage.url}
-                    download
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-bold"
+                <div className="p-3 mb-3 rounded-xl bg-orange-50 ring-1 ring-orange-300 text-xs text-orange-950 flex items-center justify-between gap-3">
+                  <span>
+                    📷 <b>Foto klien di Step 2</b> wajib sudah terlihat terlampir pada screenshot ulasan Google Maps kamu.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleDownloadReviewPhoto}
+                    disabled={downloadingReviewPhoto}
+                    className="shrink-0 px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px]"
                   >
-                    <Download size={12} /> Unduh foto
-                  </a>
+                    {downloadingReviewPhoto ? '...' : 'Unduh'}
+                  </button>
                 </div>
               )}
               <div className="p-3.5 mb-3 rounded-xl bg-emerald-50 ring-2 ring-emerald-300 text-xs text-emerald-950">

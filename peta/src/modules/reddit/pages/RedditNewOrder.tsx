@@ -34,16 +34,20 @@ import {
   MessageCircle,
   AlertTriangle,
   Clock,
-  ImagePlus,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { RedditLayout } from '../components/RedditLayout';
 import { EmailWhitelistNotice } from '../components/EmailWhitelistNotice';
 import { DynamicServiceOrderForm } from '../components/DynamicServiceOrderForm';
+import {
+  BulkReviewImagesToolbar,
+  PoolReviewImagesPicker,
+  SingleReviewImagePicker,
+} from '../components/ReviewImagesField';
+import { useOrderReviewImages } from '../hooks/useOrderReviewImages';
 import { useRedditCredits } from '../hooks/useRedditCredits';
 import { useRedditOrders } from '../hooks/useRedditOrders';
 import {
-  attachGoogleMapsReviewImages,
   formatUSD,
   generateForumComment,
   isInvalidOrSearchForumUrl,
@@ -55,7 +59,6 @@ import {
   getLinkedInFollowUnitCents,
   getStraightServices,
   verifyForumThreadUrl,
-  uploadGoogleMapsReviewImage,
   type StraightServiceRecord,
 } from '../lib/api';
 import { useStraightPricing, useStraightRedditServiceEnabled } from '../hooks/useStraightPricing';
@@ -577,7 +580,7 @@ export function RedditNewOrder() {
   const startsInYelp = normalizedServiceParam === 'yelp' || normalizedServiceParam === 'yelp-review';
   const startsInClutch = normalizedServiceParam === 'clutch' || normalizedServiceParam === 'clutch-review';
   const startsInTrustpilot = normalizedServiceParam === 'trustpilot' || normalizedServiceParam === 'trustpilot-review';
-  const startsInGoogleMaps = normalizedServiceParam === 'gmaps' || normalizedServiceParam === 'google-maps';
+  const startsInGoogleMaps = normalizedServiceParam === 'gmaps' || normalizedServiceParam === 'google-maps' || normalizedServiceParam === 'google-maps-review';
   const startsInLinkedInLike = normalizedServiceParam === 'linkedin-like';
   const startsInLinkedInFollow = normalizedServiceParam === 'linkedin-follow';
   const startsInLinkedInComment = normalizedServiceParam === 'linkedin-comment';
@@ -607,7 +610,7 @@ export function RedditNewOrder() {
         const match = list.find((s) => s.slug === resolvedParam || s.slug === cleanParam || s.slug === serviceParam);
         const dedicatedSlugs = new Set([
           'comments', 'yelp', 'yelp_review', 'clutch', 'clutch_review',
-          'trustpilot', 'trustpilot_review', 'gmaps', 'google_maps',
+          'trustpilot', 'trustpilot_review', 'gmaps', 'google_maps', 'google_maps_review',
           'linkedin_like', 'linkedin_follow', 'linkedin_comment',
         ]);
         if (match && match.enabled && !dedicatedSlugs.has(cleanParam)) {
@@ -3842,41 +3845,10 @@ function GoogleMapsReviewOrderForm({ onBack }: { onBack: () => void }) {
   const [reviewMode, setReviewMode] = useState<'brief' | 'custom'>('brief');
   const [reviewBrief, setReviewBrief] = useState('');
   const [customDrafts, setCustomDrafts] = useState<string[]>(() => Array(5).fill(''));
-  const [reviewImages, setReviewImages] = useState<{ file: File; url: string }[]>([]);
+  const gmapsImages = useOrderReviewImages(5);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  const addReviewImages = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-    setReviewImages((prev) => {
-      const next = [...prev];
-      for (const f of Array.from(files)) {
-        if (next.length >= 10) {
-          toast.error('Maximum 10 photos per order.');
-          break;
-        }
-        if (!allowed.includes(f.type)) {
-          toast.error(`${f.name}: only JPG, PNG, or WEBP is allowed.`);
-          continue;
-        }
-        if (f.size > 5 * 1024 * 1024) {
-          toast.error(`${f.name}: max 5 MB.`);
-          continue;
-        }
-        next.push({ file: f, url: URL.createObjectURL(f) });
-      }
-      return next;
-    });
-  };
-
-  const removeReviewImage = (idx: number) => {
-    setReviewImages((prev) => {
-      const next = [...prev];
-      const [removed] = next.splice(idx, 1);
-      if (removed) URL.revokeObjectURL(removed.url);
-      return next;
-    });
-  };
+  const attachedPhotoCount = gmapsImages.getAttachedCount(reviewMode, quantity);
 
   const priceGlobal = straightPrice(pricing, 'google_maps_review', 500);
   const priceLocation = straightPrice(pricing, 'google_maps_review_location', 600);
@@ -3892,6 +3864,7 @@ function GoogleMapsReviewOrderForm({ onBack }: { onBack: () => void }) {
       while (next.length < clamped) next.push('');
       return next.slice(0, clamped);
     });
+    gmapsImages.syncQuantity(clamped);
   };
 
   const isValidUrl = /^https?:\/\/[^\s.]+\.[^\s]+/i.test(targetUrl.trim());
@@ -3957,17 +3930,14 @@ function GoogleMapsReviewOrderForm({ onBack }: { onBack: () => void }) {
       {
         onSuccess: async (order: { id?: number } | null) => {
           setShowConfirm(false);
-          if (order?.id && reviewImages.length > 0) {
-            toast.loading(`Uploading photos 0/${reviewImages.length}...`, { id: 'gm-photo-upload' });
-            const paths: string[] = [];
+          if (order?.id && attachedPhotoCount > 0) {
+            toast.loading(`Uploading photos 0/${attachedPhotoCount}...`, { id: 'gm-photo-upload' });
             try {
-              for (let i = 0; i < reviewImages.length; i++) {
-                paths.push(await uploadGoogleMapsReviewImage(order.id, reviewImages[i].file, i + 1));
-                toast.loading(`Uploading photos ${i + 1}/${reviewImages.length}...`, { id: 'gm-photo-upload' });
-              }
-              await attachGoogleMapsReviewImages(order.id, paths);
+              const uploaded = await gmapsImages.uploadForOrder(order.id, reviewMode, quantity, (done, total) => {
+                toast.loading(`Uploading photos ${done}/${total}...`, { id: 'gm-photo-upload' });
+              });
               toast.success(
-                `Order placed — ${quantity} review${quantity === 1 ? '' : 's'}, ${paths.length} photo${paths.length === 1 ? '' : 's'} attached. Each reviewer gets a different photo.`,
+                `Order placed — ${quantity} review${quantity === 1 ? '' : 's'}, ${uploaded} unique photo${uploaded === 1 ? '' : 's'} attached (1 per reviewer).`,
                 { id: 'gm-photo-upload', duration: 5000 }
               );
             } catch {
@@ -3976,11 +3946,11 @@ function GoogleMapsReviewOrderForm({ onBack }: { onBack: () => void }) {
                 { id: 'gm-photo-upload', duration: 6000 }
               );
             } finally {
-              navigate(`/orders/${order.id}`);
+              navigate(spath(`/orders/${order.id}`));
             }
           } else {
             toast.success(`Google Maps order placed — ${quantity} review${quantity === 1 ? '' : 's'}. ${formatUSD(cost)} deducted.`);
-            navigate(order?.id ? `/orders/${order.id}` : spath('/orders'));
+            navigate(order?.id ? spath(`/orders/${order.id}`) : spath('/orders'));
           }
         },
         onError: (err: Error) => {
@@ -4059,7 +4029,7 @@ function GoogleMapsReviewOrderForm({ onBack }: { onBack: () => void }) {
             <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">2</span>
             Location Requirement
           </label>
-          <div className="grid grid-cols-2 gap-3 mb-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
             <button
               type="button"
               onClick={() => {
@@ -4210,9 +4180,14 @@ function GoogleMapsReviewOrderForm({ onBack }: { onBack: () => void }) {
               <label className="block text-xs font-semibold text-slate-700">
                 Provide {quantity} unique review texts <span className="text-red-500">*</span>
               </label>
+              <BulkReviewImagesToolbar
+                quantity={quantity}
+                attachedCount={attachedPhotoCount}
+                onBulkFiles={(files) => gmapsImages.addBulkCustomImages(files, quantity)}
+              />
               {customDrafts.slice(0, quantity).map((d, i) => (
-                <div key={i}>
-                  <span className="text-[11px] font-semibold text-slate-500">Review #{i + 1}</span>
+                <div key={i} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40">
+                  <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide">Review #{i + 1}</span>
                   <textarea
                     value={d}
                     onChange={(e) => {
@@ -4225,8 +4200,15 @@ function GoogleMapsReviewOrderForm({ onBack }: { onBack: () => void }) {
                     }}
                     placeholder={`Custom review text #${i + 1} (2-4 sentences)...`}
                     rows={2}
-                    className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 text-sm resize-none"
+                    className="w-full mt-1.5 px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 text-sm resize-none"
                     required
+                  />
+                  <SingleReviewImagePicker
+                    reviewIndex={i}
+                    image={gmapsImages.customImages[i] || null}
+                    onSelectFile={(file) => gmapsImages.setCustomImageAt(i, file)}
+                    onRemove={() => gmapsImages.removeCustomImageAt(i)}
+                    accentClass="emerald"
                   />
                 </div>
               ))}
@@ -4239,49 +4221,41 @@ function GoogleMapsReviewOrderForm({ onBack }: { onBack: () => void }) {
             <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">5</span>
             Photos for reviewers <span className="text-slate-400 font-normal text-xs">(optional)</span>
           </label>
-          <p className="text-xs text-slate-500 mb-3 leading-relaxed">
-            Upload photos reviewers should attach to their Google reviews. Each reviewer automatically receives a{' '}
-            <b className="text-slate-700">different photo</b> — never the same one. If you upload fewer photos than
-            reviews, the remaining reviews are posted text-only.
-          </p>
-          {reviewImages.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-3">
-              {reviewImages.map((img, i) => (
-                <div key={img.url} className="relative w-16 h-16 rounded-lg overflow-hidden ring-1 ring-slate-200">
-                  <img src={img.url} alt={`Photo ${i + 1}`} className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => removeReviewImage(i)}
-                    className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-slate-900/70 text-white text-[11px] flex items-center justify-center hover:bg-rose-600"
-                    aria-label={`Remove photo ${i + 1}`}
-                  >
-                    ×
-                  </button>
+          {reviewMode === 'custom' ? (
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-2.5">
+              <p className="leading-relaxed">
+                {attachedPhotoCount === 0 ? (
+                  <>
+                    You can attach a unique photo inside each <b>Review #1..#{quantity}</b> card above. Every photo stays pinned strictly to its matching review.
+                  </>
+                ) : (
+                  <>
+                    <b className="text-emerald-700">{attachedPhotoCount} of {quantity}</b> review{quantity === 1 ? '' : 's'} have unique photos attached above. Each photo is locked 1-to-1 to its matching review and can never be reused across PeTa workers.
+                  </>
+                )}
+              </p>
+              {attachedPhotoCount > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {gmapsImages.customImages.slice(0, quantity).map((img, i) =>
+                    img ? (
+                      <div key={img.id} className="inline-flex items-center gap-2 bg-white ring-1 ring-slate-200 rounded-lg p-1.5 pr-2.5">
+                        <img src={img.url} alt={`Review #${i + 1}`} className="w-8 h-8 rounded object-cover" />
+                        <span className="text-[11px] font-semibold text-slate-700">Review #{i + 1}</span>
+                      </div>
+                    ) : null
+                  )}
                 </div>
-              ))}
+              )}
             </div>
-          )}
-          <label
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-dashed text-sm font-semibold transition ${
-              reviewImages.length >= 10
-                ? 'border-slate-200 text-slate-400 cursor-not-allowed'
-                : 'border-slate-300 text-slate-700 hover:border-emerald-500 hover:text-emerald-700 cursor-pointer'
-            }`}
-          >
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              multiple
-              disabled={reviewImages.length >= 10}
-              className="hidden"
-              onChange={(e) => {
-                addReviewImages(e.target.files);
-                e.target.value = '';
-              }}
+          ) : (
+            <PoolReviewImagesPicker
+              quantity={quantity}
+              images={gmapsImages.briefImages}
+              onAddFiles={(files) => gmapsImages.addBriefImages(files, quantity)}
+              onRemove={gmapsImages.removeBriefImageAt}
+              accentClass="emerald"
             />
-            <ImagePlus size={16} />
-            {reviewImages.length === 0 ? 'Add photos' : `Add more (${reviewImages.length}/10)`}
-          </label>
+          )}
         </div>
 
         <div>
@@ -4371,6 +4345,14 @@ function GoogleMapsReviewOrderForm({ onBack }: { onBack: () => void }) {
                   <p className="text-xs text-slate-500 uppercase tracking-wide font-semibold">Review mode</p>
                   <p className="text-sm text-slate-900 mt-0.5">
                     {reviewMode === 'brief' ? 'Worker writes from brief' : `${quantity} custom reviews provided`}
+                  </p>
+                </div>
+                <div className="px-4 py-3">
+                  <p className="text-xs text-slate-500 uppercase tracking-wide font-semibold">Photos</p>
+                  <p className="text-sm text-slate-900 mt-0.5">
+                    {attachedPhotoCount === 0
+                      ? 'Text-only (no photos attached)'
+                      : `${attachedPhotoCount} unique photo${attachedPhotoCount === 1 ? '' : 's'} attached (no duplicates across workers)`}
                   </p>
                 </div>
                 {quantity > 1 && (

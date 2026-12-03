@@ -19,6 +19,12 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { formatUSD, createGenericServiceOrder, isInvalidOrSearchForumUrl, verifyForumThreadUrl, type StraightServiceRecord } from '../lib/api';
+import {
+  BulkReviewImagesToolbar,
+  PoolReviewImagesPicker,
+  SingleReviewImagePicker,
+} from './ReviewImagesField';
+import { useOrderReviewImages } from '../hooks/useOrderReviewImages';
 
 const ICON_MAP: Record<string, React.ElementType> = {
   Star,
@@ -141,6 +147,7 @@ export function DynamicServiceOrderForm({
   const fc = service.form_config || {};
   const requiresCustomText = fc.requires_custom_drafts === true;
   const requiresBusinessName = fc.requires_business_name === true;
+  const isGoogleMaps = service.slug === 'google_maps_review' || service.slug === 'google_maps_review_targeted';
   const [targetUrl, setTargetUrl] = useState('');
   const [quantity, setQuantity] = useState(service.min_quantity || 1);
   const [location, setLocation] = useState('');
@@ -151,6 +158,7 @@ export function DynamicServiceOrderForm({
   const [customerAttested, setCustomerAttested] = useState(false);
   const [dripHours, setDripHours] = useState(fc.default_drip_hours || 24);
   const [submitting, setSubmitting] = useState(false);
+  const gmapsImages = useOrderReviewImages(service.min_quantity || 1);
 
   const IconComponent = ICON_MAP[service.icon] || Star;
   const costCents = service.unit_price_cents * quantity;
@@ -164,6 +172,9 @@ export function DynamicServiceOrderForm({
       while (next.length < clamped) next.push('');
       return next.slice(0, clamped);
     });
+    if (isGoogleMaps) {
+      gmapsImages.syncQuantity(clamped);
+    }
   };
 
   const isUrlValid = () => {
@@ -245,6 +256,8 @@ export function DynamicServiceOrderForm({
         }
       }
       const requestId = `gen-ord-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const effectiveReviewMode: 'brief' | 'custom' =
+        requiresCustomText || (reviewMode === 'custom' && fc.allows_custom_drafts) ? 'custom' : 'brief';
       const order = await createGenericServiceOrder({
         serviceSlug: service.slug,
         targetUrl: targetUrl.trim(),
@@ -254,16 +267,35 @@ export function DynamicServiceOrderForm({
           clientNotes.trim(),
           fc.requires_customer_attestation ? 'customer_attestation=true' : '',
         ].filter(Boolean).join('\n') || null,
-        reviewMode: fc.allows_custom_drafts ? (requiresCustomText ? 'custom' : reviewMode) : null,
+        reviewMode: fc.allows_custom_drafts ? effectiveReviewMode : null,
         reviewBrief: !requiresCustomText ? brief.trim() || null : null,
-        reviewDrafts: (requiresCustomText || (reviewMode === 'custom' && fc.allows_custom_drafts))
+        reviewDrafts: effectiveReviewMode === 'custom'
           ? drafts.slice(0, quantity).map((d) => ({ comment_text: d.trim() }))
           : null,
         dripIntervalHours: fc.allows_drip_feed ? dripHours : 0,
         requestId,
       });
 
-      toast.success('Order placed successfully! Delivery will begin shortly.');
+      const attachedCount = isGoogleMaps ? gmapsImages.getAttachedCount(effectiveReviewMode, quantity) : 0;
+      if (isGoogleMaps && order?.id && attachedCount > 0) {
+        toast.loading(`Uploading photos 0/${attachedCount}...`, { id: 'gm-dyn-photo-upload' });
+        try {
+          const uploaded = await gmapsImages.uploadForOrder(order.id, effectiveReviewMode, quantity, (done, total) => {
+            toast.loading(`Uploading photos ${done}/${total}...`, { id: 'gm-dyn-photo-upload' });
+          });
+          toast.success(
+            `Order placed — ${uploaded} unique photo${uploaded === 1 ? '' : 's'} attached (1 per reviewer).`,
+            { id: 'gm-dyn-photo-upload', duration: 5000 }
+          );
+        } catch {
+          toast.error(
+            `Order placed, but a photo failed to upload. Contact support quoting order #${order.id}.`,
+            { id: 'gm-dyn-photo-upload', duration: 6000 }
+          );
+        }
+      } else {
+        toast.success('Order placed successfully! Delivery will begin shortly.');
+      }
       onSuccess(order.id);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to place order');
@@ -465,11 +497,18 @@ export function DynamicServiceOrderForm({
                 <p className="text-xs text-slate-500">
                   Provide one honest review text per unit. Each text must be different and based on a real customer experience.
                 </p>
+                {isGoogleMaps && (
+                  <BulkReviewImagesToolbar
+                    quantity={quantity}
+                    attachedCount={gmapsImages.getAttachedCount('custom', quantity)}
+                    onBulkFiles={(files) => gmapsImages.addBulkCustomImages(files, quantity)}
+                  />
+                )}
                 {Array.from({ length: quantity }).map((_, idx) => (
                   <div key={idx} className="rounded-xl ring-1 ring-slate-200 p-3">
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <label className="block text-xs font-bold text-slate-800">
-                        {requiresCustomText ? `Customer review text #${idx + 1}` : `Text #${idx + 1}`}
+                        {requiresCustomText ? `Customer review text #${idx + 1}` : `Review / Text #${idx + 1}`}
                       </label>
                       <span className="text-[11px] text-slate-400">{(drafts[idx] || '').trim().length} chars</span>
                     </div>
@@ -486,10 +525,34 @@ export function DynamicServiceOrderForm({
                         : `Draft comment/review for unit #${idx + 1}...`}
                       className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-orange-500 resize-y"
                     />
+                    {isGoogleMaps && (
+                      <SingleReviewImagePicker
+                        reviewIndex={idx}
+                        image={gmapsImages.customImages[idx] || null}
+                        onSelectFile={(file) => gmapsImages.setCustomImageAt(idx, file)}
+                        onRemove={() => gmapsImages.removeCustomImageAt(idx)}
+                        accentClass="orange"
+                      />
+                    )}
                   </div>
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {isGoogleMaps && (!fc.allows_custom_drafts || (reviewMode === 'brief' && !requiresCustomText)) && (
+          <div className="bg-white rounded-2xl ring-1 ring-slate-200 p-6 shadow-sm">
+            <label className="block text-sm font-bold text-slate-900 mb-1.5">
+              Photos for reviewers <span className="text-slate-400 font-normal text-xs">(optional)</span>
+            </label>
+            <PoolReviewImagesPicker
+              quantity={quantity}
+              images={gmapsImages.briefImages}
+              onAddFiles={(files) => gmapsImages.addBriefImages(files, quantity)}
+              onRemove={gmapsImages.removeBriefImageAt}
+              accentClass="orange"
+            />
           </div>
         )}
 

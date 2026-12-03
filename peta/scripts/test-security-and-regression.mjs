@@ -687,6 +687,49 @@ const pricingCardCode = fs.readFileSync(path.join(rootDir, 'src', 'modules', 're
 assert.ok(pricingCardCode.includes("'linkedin'"), 'ServicePricingCard must expose linkedin pricing row');
 console.log('  ✓ LinkedIn Company Followers tiered pricing contracts verified.');
 
+// 34. Verify Google Maps Per-Review Image Attachment & Deduplication Contracts
+console.log('34. Checking Google Maps per-review image attachment & anti-duplication...');
+const gmImagesMigrationPath = path.join(rootDir, 'supabase', 'migrations', '20261203120000_google_maps_per_review_images.sql');
+assert.ok(fs.existsSync(gmImagesMigrationPath), 'Migration 20261203120000 must exist');
+const gmImagesSql = fs.readFileSync(gmImagesMigrationPath, 'utf8');
+assert.ok(gmImagesSql.includes('ADD COLUMN IF NOT EXISTS draft_index integer'), 'Must add draft_index column for per-review photo pairing');
+assert.ok(gmImagesSql.includes('ADD COLUMN IF NOT EXISTS file_hash text'), 'Must add file_hash column for duplicate prevention');
+assert.ok(gmImagesSql.includes('idx_gm_review_images_order_draft'), 'Must enforce unique draft_index per order');
+assert.ok(gmImagesSql.includes('idx_gm_review_images_order_hash'), 'Must enforce unique file_hash per order');
+assert.ok(gmImagesSql.includes('idx_gm_review_images_assignment'), 'Must prevent one worker assignment holding multiple photos');
+assert.ok(
+  gmImagesSql.includes('i.draft_index = v_draft_index') &&
+  gmImagesSql.includes('AND i.draft_index IS NULL') &&
+  gmImagesSql.includes('FOR UPDATE OF i SKIP LOCKED'),
+  'claim_task_assignment must match draft_index first and fall back strictly to unpinned pool photos with SKIP LOCKED'
+);
+
+assert.ok(latestRedditApiCode.includes('validateAndHashReviewImage'), 'reddit api.ts must export validateAndHashReviewImage');
+assert.ok(latestRedditApiCode.includes('getOrderReviewImages'), 'reddit api.ts must export getOrderReviewImages');
+const reviewImagesFieldCode = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'components', 'ReviewImagesField.tsx'), 'utf8');
+const useOrderReviewImagesCode = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'hooks', 'useOrderReviewImages.ts'), 'utf8');
+assert.ok(
+  reviewImagesFieldCode.includes('SingleReviewImagePicker') &&
+  reviewImagesFieldCode.includes('BulkReviewImagesToolbar') &&
+  reviewImagesFieldCode.includes('PoolReviewImagesPicker') &&
+  useOrderReviewImagesCode.includes('export function useOrderReviewImages'),
+  'ReviewImagesField.tsx and useOrderReviewImages.ts must export shared per-review and bulk image components/hooks'
+);
+assert.ok(latestRedditNewOrderCode.includes('SingleReviewImagePicker'), 'GoogleMapsReviewOrderForm must embed per-review image uploaders');
+const dynamicFormCode = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'components', 'DynamicServiceOrderForm.tsx'), 'utf8');
+assert.ok(dynamicFormCode.includes('useOrderReviewImages'), 'DynamicServiceOrderForm must support Google Maps per-review images');
+const latestOrderDetailCode = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'pages', 'RedditOrderDetail.tsx'), 'utf8');
+assert.ok(latestOrderDetailCode.includes('getOrderReviewImages'), 'RedditOrderDetail must render attached review photos');
+const latestTaskDetailCode = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'TaskDetail.tsx'), 'utf8');
+assert.ok(
+  latestTaskDetailCode.includes('FOTO DARI KLIEN — WAJIB DIPAKAI DI ULASAN') &&
+  latestTaskDetailCode.includes('handleDownloadReviewPhoto'),
+  'TaskDetail must show client photo prominently in Step 2 with download support'
+);
+const latestApprovalQueueCode = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'admin', 'ApprovalQueue.tsx'), 'utf8');
+assert.ok(latestApprovalQueueCode.includes('getReviewImagesByAssignmentIds'), 'ApprovalQueue must display assigned client photos during admin review');
+console.log('  ✓ Google Maps per-review image attachment & anti-duplication contracts verified.');
+
 
 											console.log('===================================================');
 										console.log('ALL SECURITY AND QA REGRESSION CHECKS PASSED (100%)');

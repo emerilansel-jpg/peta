@@ -1915,3 +1915,29 @@ Code fixed and build verified. Frontend deploy pending (needs Cloudflare API tok
 - **Inspector:** PASSED
 - **Backup location:** `./backups/2026-12-03_140915_fix-linkedin-follow-pricing/`
 - **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`
+
+
+## 2026-12-03 16:25 — Google Maps Review Per-Review Image Attachments & Anti-Duplication
+
+- **Type:** CODING (DB MIGRATION + STRAIGHT ORDER UI + PETA WORKER/ADMIN QA)
+- **Status:** COMPLETED & LIVE — Applied to Supabase staging & prod DB, deployed to Cloudflare Pages (`peta` + `straight`), and pushed to GitHub
+- **Files touched:**
+  - `peta/supabase/migrations/20261203120000_google_maps_per_review_images.sql` (new — adds `draft_index` + `file_hash` to `reddit_order_review_images` with unique indexes `idx_gm_review_images_order_draft`, `idx_gm_review_images_order_hash`, `idx_gm_review_images_assignment`; extends `fn_attach_review_images` up to `20` photos + duplicate hash rejection; updates `claim_task_assignment` to pair `v_draft_index -> i.draft_index` strictly with `FOR UPDATE OF i SKIP LOCKED` fallback to unpinned pool only)
+  - `peta/src/modules/reddit/lib/api.ts` (`computeReviewImageHash`, `validateAndHashReviewImage`, extended `attachGoogleMapsReviewImages`, `getOrderReviewImages`)
+  - `peta/src/modules/reddit/hooks/useOrderReviewImages.ts` (new — shared state hook + SHA-256 deduplication + bulk/per-slot upload orchestration)
+  - `peta/src/modules/reddit/components/ReviewImagesField.tsx` (new — shared `SingleReviewImagePicker`, `BulkReviewImagesToolbar`, `PoolReviewImagesPicker`)
+  - `peta/src/modules/reddit/pages/RedditNewOrder.tsx` (`GoogleMapsReviewOrderForm` per-review image upload in custom bulk mode, bulk auto-assign toolbar, synced Step 5 summary, `1..quantity` brief pool up to `20`, `?service=google-maps-review` direct routing)
+  - `peta/src/modules/reddit/components/DynamicServiceOrderForm.tsx` (adds matching per-review/pool unique image upload for `google_maps_review*`)
+  - `peta/src/modules/reddit/pages/RedditOrderDetail.tsx` (displays paired review images alongside `Text #i` + pooled photo status)
+  - `peta/src/lib/api.ts` & `peta/src/pages/admin/ApprovalQueue.tsx` (`getReviewImagesByAssignmentIds` + assigned client photo thumbnail inside Google Maps Review Check)
+  - `peta/src/pages/TaskDetail.tsx` (prominently surfaces `FOTO DARI KLIEN — WAJIB DIPAKAI DI ULASAN` inside Step 2 with cross-origin blob download button + Step 3 reminder)
+  - `peta/scripts/test-security-and-regression.mjs` (section #34 assertions)
+- **Root cause:** Google Maps Review previously had only a disconnected global photo pool capped at 10 (even though bulk orders go up to 20), lacked per-review photo binding (`draft_index`) in custom bulk mode, lacked duplicate image hash prevention, skipped `DynamicServiceOrderForm` (`google_maps_review_targeted`), and hid the worker's photo prompt inside Step 3 instead of Step 2.
+- **Verification:**
+  - `verify-review-images.cjs` verified SHA-256 dedup, type/size checks, and `fn_attach_review_images` payload; `eslint` passed cleanly on new component/hook files; `npm test` (including check #34) & `npm run build` (`dist/assets/main-BjcxK5Ea.js`) PASSED.
+  - Applied `20261203120000_google_maps_per_review_images.sql` to staging (`duxzxizedtvnopfihllz`) first, then production (`yorlsgzsawchpeeazcvi`).
+  - Deployed `peta` (`https://8fa5cc97.peta-cvm.pages.dev`) & `straight` (`https://d1022110.straight-4dv.pages.dev`); live Playwright verified `GoogleMapsReviewOrderForm` custom per-review attach, duplicate file rejection toast, `0/12` pool cap > 10, `DynamicServiceOrderForm`, `390px` mobile overflow-free layout, and PeTa `/admin/approvals` with 0 console/page errors.
+- **Next step:** none
+- **Inspector:** PASSED
+- **Backup location:** `./backups/2026-12-DD_161312_gmaps-per-review-images/`
+- **coldstart.md stored at:** `G:\SF Project\peta-main\coldstart.md`
