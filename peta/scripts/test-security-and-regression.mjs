@@ -891,6 +891,34 @@ console.log('\n[38/38] Verifying per-slot review draft isolation and PeTa photo 
   console.log('  ✓ Per-slot review draft isolation and PeTa photo download contracts verified.');
 }
 
+console.log('\n[39/39] Verifying Straight session guard & non-Reddit forum screening bypass...');
+{
+  const latestRedditApi = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'lib', 'api.ts'), 'utf8');
+  assert.ok(
+    latestRedditApi.includes('async function ensureStraightSession') &&
+    latestRedditApi.includes('function throwOrderRpcError') &&
+    latestRedditApi.includes('if (!isRedditHost) return;'),
+    'Straight forum checkout must verify/refresh session and skip Reddit screening RPC for non-Reddit hosts'
+  );
+  const pilotCallIdx = latestRedditApi.indexOf("rpc('contributor_pilot_enabled')");
+  const redditCheckIdx = latestRedditApi.indexOf('if (!isRedditHost) return;');
+  assert.ok(
+    redditCheckIdx > 0 && pilotCallIdx > redditCheckIdx,
+    'screenForumOrder must check reddit.com hostname BEFORE calling contributor_pilot_enabled RPC'
+  );
+  const redditLayoutSrc = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'components', 'RedditLayout.tsx'), 'utf8');
+  assert.ok(
+    redditLayoutSrc.includes("event === 'SIGNED_OUT'"),
+    'RedditLayout must listen for SIGNED_OUT auth state changes'
+  );
+  const rankingForumSrc = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'pages', 'RankingForumPage.tsx'), 'utf8');
+  assert.ok(
+    rankingForumSrc.includes('refreshed.isError'),
+    'RankingForumPage must surface expired-session refresh failures instead of silently falling back to stale balance'
+  );
+  console.log('  ✓ Straight session guard & non-Reddit forum screening bypass verified.');
+}
+
 											console.log('===================================================');
 										console.log('ALL SECURITY AND QA REGRESSION CHECKS PASSED (100%)');
 										console.log('===================================================');

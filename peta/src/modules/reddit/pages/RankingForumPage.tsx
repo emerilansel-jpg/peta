@@ -423,6 +423,11 @@ export function RankingForumPage() {
     setSubmittingOrders(true);
     try {
       const refreshed = await refetchBalance();
+      if (refreshed.isError && refreshed.error instanceof Error && /not authenticated|expired|jwt/i.test(refreshed.error.message)) {
+        toast.error('Your login session expired. Redirecting to login — your saved Ranking Forum drafts stay preserved.');
+        navigate(spath('/login'));
+        return;
+      }
       const freshBalance = refreshed.data ?? balance ?? 0;
       if (disabledSelected.length > 0) {
         toast.error('Some selected pages use a service that is currently turned off. Remove them first.');

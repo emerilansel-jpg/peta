@@ -68,6 +68,12 @@ export function RedditLayout({ children, showAdminLink = false }: RedditLayoutPr
       refreshBadges();
     };
 
+    const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (!cancelled && event === 'SIGNED_OUT') {
+        navigate(spath('/login'));
+      }
+    });
+
     (async () => {
       // getSession() handles URL hash from OAuth callbacks (#access_token=...)
       // and uses the cached session, avoiding a race where getUser() runs before
@@ -99,7 +105,10 @@ export function RedditLayout({ children, showAdminLink = false }: RedditLayoutPr
       navigate(spath('/login'));
     })();
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      authSubscription.unsubscribe();
+    };
   }, [navigate]);
 
   // Realtime instead of polling

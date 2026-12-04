@@ -1258,10 +1258,59 @@ function forumScreeningPayload(input: ForumCommentOrderInput) {
   };
 }
 
+const STRAIGHT_SESSION_EXPIRED_ERROR =
+  'Your login session expired. Please sign in again — any saved Ranking Forum drafts stay preserved.';
+
+async function ensureStraightSession() {
+  const { data: { session } } = await supabase.auth.getSession();
+  const expiresSoon = Boolean(session?.expires_at && session.expires_at * 1000 < Date.now() + 60_000);
+  if (!session || expiresSoon) {
+    const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession();
+    if (refreshError || !refreshed.session) {
+      if (!session) throw new Error(STRAIGHT_SESSION_EXPIRED_ERROR);
+    } else {
+      return refreshed.session;
+    }
+  }
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) {
+    throw new Error(STRAIGHT_SESSION_EXPIRED_ERROR);
+  }
+  return session;
+}
+
+function throwOrderRpcError(error: { message?: string | null; code?: string | null }): never {
+  const msg = error?.message || String(error);
+  const code = error?.code || '';
+  if (
+    code === '42501' ||
+    /permission denied|not authenticated|jwt expired|invalid jwt/i.test(msg)
+  ) {
+    throw new Error(STRAIGHT_SESSION_EXPIRED_ERROR);
+  }
+  if (msg.includes('insufficient_credits')) throw new Error('Insufficient credits. Please top up your account.');
+  if (msg.includes('service_disabled') || msg.includes('reddit_service_disabled')) {
+    throw new Error('This service is paused right now. Please check back soon.');
+  }
+  if (msg.includes('screening_required')) throw new Error('Order compliance screening required. Please verify your order details.');
+  throw new Error(msg);
+}
+
 async function screenForumOrder(order: ReturnType<typeof forumScreeningPayload>) {
+  // Only reddit.com comment orders require contributor pilot / subreddit screening.
+  // Non-Reddit forum URLs (Quora, IndieHackers, StackExchange, etc.) skip this check
+  // so they neither hit unnecessary RPCs nor fail when Reddit-only checks run.
+  let isRedditHost: boolean;
+  try {
+    isRedditHost = /(^|\.)reddit\.com$/i.test(new URL(order.target_url).hostname);
+  } catch {
+    isRedditHost = false;
+  }
+  if (!isRedditHost) return;
+
   const { data: pilot, error: pilotError } = await supabase.rpc('contributor_pilot_enabled');
-  if (pilotError) throw new Error(pilotError.message || 'Failed to check account screening');
-  if (!pilot || !/(^|\.)reddit\.com$/i.test(new URL(order.target_url).hostname)) return;
+  if (pilotError) throwOrderRpcError(pilotError);
+  if (!pilot) return;
   const { data, error } = await supabase.functions.invoke('generate-forum-comment', {
     body: { action: 'screen_order', order },
   });
@@ -1272,6 +1321,7 @@ async function screenForumOrder(order: ReturnType<typeof forumScreeningPayload>)
 }
 
 export async function createForumCommentOrder(input: ForumCommentOrderInput) {
+  await ensureStraightSession();
   await screenForumOrder(forumScreeningPayload(input));
   const { data, error } = await supabase.rpc('fn_create_forum_comment_order', {
     p_target_url: input.targetUrl,
@@ -1288,18 +1338,13 @@ export async function createForumCommentOrder(input: ForumCommentOrderInput) {
     p_is_reply: input.isReply ?? false,
     p_reply_to: input.replyToComment ?? null,
   });
-  if (error) {
-    const msg = error.message || String(error);
-    if (msg.includes('insufficient_credits')) throw new Error('Insufficient credits. Please top up your account.');
-    if (msg.includes('service_disabled') || msg.includes('reddit_service_disabled')) throw new Error('This service is paused right now. Please check back soon.');
-    if (msg.includes('screening_required')) throw new Error('Order compliance screening required. Please verify your order details.');
-    throw new Error(msg);
-  }
+  if (error) throwOrderRpcError(error);
   return data;
 }
 
 export async function createForumCommentOrdersBulk(inputs: ForumCommentOrderInput[]): Promise<ForumCommentOrderResult[]> {
   if (!inputs.length) return [];
+  await ensureStraightSession();
   // Screen every exact payload before the existing atomic bulk checkout charges.
   for (const input of inputs) await screenForumOrder(forumScreeningPayload(input));
   const { data, error } = await supabase.rpc('fn_create_forum_comment_orders_bulk', {
@@ -1319,13 +1364,7 @@ export async function createForumCommentOrdersBulk(inputs: ForumCommentOrderInpu
       reply_to: input.replyToComment ?? null,
     })),
   });
-  if (error) {
-    const msg = error.message || String(error);
-    if (msg.includes('insufficient_credits')) throw new Error('Insufficient credits. Please top up your account.');
-    if (msg.includes('service_disabled') || msg.includes('reddit_service_disabled')) throw new Error('This service is paused right now. Please check back soon.');
-    if (msg.includes('screening_required')) throw new Error('Order compliance screening required. Please verify your order details.');
-    throw new Error(msg);
-  }
+  if (error) throwOrderRpcError(error);
   return (data || []) as ForumCommentOrderResult[];
 }
 
