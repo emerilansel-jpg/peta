@@ -919,6 +919,28 @@ console.log('\n[39/39] Verifying Straight session guard & non-Reddit forum scree
   console.log('  ✓ Straight session guard & non-Reddit forum screening bypass verified.');
 }
 
+console.log('\n[40/40] Verifying cancel_expired_assignments capability & guard alignment...');
+{
+  const expiryFixMigration = fs.readFileSync(
+    path.join(rootDir, 'supabase', 'migrations', '20261205000000_fix_cancel_expired_assignments_capability.sql'),
+    'utf8'
+  );
+  assert.ok(
+    expiryFixMigration.includes('CREATE OR REPLACE FUNCTION public.cancel_expired_assignments_internal()') &&
+    expiryFixMigration.includes('CREATE OR REPLACE FUNCTION public.cancel_expired_assignments()') &&
+    expiryFixMigration.includes("admin_notes = 'Auto-cancelled: tidak submit dalam 24 jam'") &&
+    expiryFixMigration.includes('can_retry = false') &&
+    expiryFixMigration.includes('INSERT INTO public.assignment_write_capabilities') &&
+    expiryFixMigration.includes("'expire'") &&
+    expiryFixMigration.includes('PERFORM public.process_drip_feed_tasks();') &&
+    expiryFixMigration.includes('REVOKE ALL ON FUNCTION public.cancel_expired_assignments_internal()') &&
+    expiryFixMigration.includes('REVOKE ALL ON FUNCTION public.cancel_expired_assignments() FROM PUBLIC, anon, authenticated') &&
+    expiryFixMigration.includes('GRANT EXECUTE ON FUNCTION public.cancel_expired_assignments() TO service_role'),
+    'cancel_expired_assignments migration must scope expire capability, comply with guard_assignment_authorization, preserve drip feed processing, and restrict EXECUTE to service_role'
+  );
+  console.log('  ✓ cancel_expired_assignments capability & guard alignment verified.');
+}
+
 											console.log('===================================================');
 										console.log('ALL SECURITY AND QA REGRESSION CHECKS PASSED (100%)');
 										console.log('===================================================');
