@@ -12,3 +12,14 @@ export function cleanInternalText(value: string | null | undefined) {
     .filter(Boolean)
     .join('\n');
 }
+
+export function stripClientSuppliedTexts(
+  raw: string | null | undefined,
+  opts?: { stripSingular?: boolean },
+): string {
+  if (!raw) return '';
+  const pattern = opts?.stripSingular
+    ? /\n*CLIENT-SUPPLIED TEXTS?:[\s\S]*$/i
+    : /\n*CLIENT-SUPPLIED TEXTS:[\s\S]*$/i;
+  return raw.replace(pattern, '').replace(/\n{3,}/g, '\n\n').trim();
+}

@@ -23,6 +23,8 @@ import {
 } from '../lib/api';
 import { LEVELS, getLevelInfo } from '../lib/levels';
 import { toast } from '../components/Toast';
+import { TaskIdBadge } from '../components/TaskIdBadge';
+import { matchesTaskCodeQuery } from '../lib/taskCode';
 
 // Preview of task TYPES (rate ranges are real, per src/lib/levels.ts).
 // No fake metadata like star ratings or "X slots remaining" — those
@@ -348,6 +350,9 @@ export function Tasks() {
                 {pendingAssignments.map((a) => (
                   <div key={a.id} className="flex items-center justify-between gap-2 bg-white rounded-lg p-2 ring-1 ring-black/5">
                     <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                        <TaskIdBadge task={{ task_code: a.task_code }} showLabel />
+                      </div>
                       <p className="text-xs font-bold leading-snug truncate">{a.task_title}</p>
                       <p className="text-[10px] text-muted">
                         Submitted {new Date(a.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
@@ -381,6 +386,9 @@ export function Tasks() {
                 <Card key={a.id} padding="sm" className="ring-1 ring-warning/30 hover:ring-warning/60 transition">
                   <Link to={`/task/${a.task_id}`} className="flex items-center justify-between gap-3">
                     <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                        <TaskIdBadge task={{ task_code: a.task_code }} showLabel />
+                      </div>
                       <p className="font-bold text-sm sm:text-base leading-snug truncate">{a.task_title}</p>
                       <p className="text-xs text-muted mt-0.5">
                         Sudah diambil. Lanjutkan dan submit bukti.
@@ -422,7 +430,7 @@ export function Tasks() {
                   type="text"
                   value={taskSearch}
                   onChange={(e) => setTaskSearch(e.target.value)}
-                  placeholder="Cari task..."
+                  placeholder="Cari task atau Task ID (TSK#...)..."
                   className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-light border border-border text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
                 />
               </div>
@@ -479,7 +487,9 @@ export function Tasks() {
               const filtered = eligibleTasks.filter((t) => {
                 if (!t.target_url || !/^https?:\/\//i.test(t.target_url.trim())) return false;
                 if ((t.task_category as string) === 'reddit_challenge') return false;
-                const matchSearch = !taskSearch.trim() || `${t.title || ''} ${t.description || ''}`.toLowerCase().includes(taskSearch.toLowerCase());
+                const matchSearch = !taskSearch.trim() ||
+                  matchesTaskCodeQuery(t, taskSearch) ||
+                  `${t.title || ''} ${t.description || ''}`.toLowerCase().includes(taskSearch.toLowerCase());
                 const cat = t.task_category || '';
                 const matchPlatform = taskPlatformFilter === 'all' ||
                   (taskPlatformFilter === 'reddit' && cat.startsWith('reddit')) ||
@@ -537,6 +547,7 @@ export function Tasks() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1 flex-wrap">
+                            <TaskIdBadge task={t} showLabel />
                             <span className="text-[10px] font-bold uppercase tracking-wide text-muted">
                               {categoryLabel}
                             </span>

@@ -16,6 +16,8 @@ import {
   type MyAssignmentRow, type TaskHistoryRow,
 } from '../lib/api';
 import { toast } from '../components/Toast';
+import { TaskIdBadge } from '../components/TaskIdBadge';
+import { matchesTaskCodeQuery } from '../lib/taskCode';
 
 type Tab = 'approved' | 'rejected';
 
@@ -248,6 +250,7 @@ export function TaskHistory() {
         id: `live-${a.id}`,
         assignment_id: a.id,
         task_id: a.task_id,
+        task_code: a.task_code ?? snap?.task_code ?? null,
         status: 'rejected',
         admin_notes: a.admin_notes,
         can_retry: a.can_retry,
@@ -312,6 +315,7 @@ export function TaskHistory() {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
+        matchesTaskCodeQuery(a, searchQuery) ||
         (a.task_title || '').toLowerCase().includes(q) ||
         (a.submitted_username || '').toLowerCase().includes(q) ||
         (a.draft_comment || '').toLowerCase().includes(q) ||
@@ -406,7 +410,7 @@ export function TaskHistory() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari task, username, atau komentar..."
+            placeholder="Cari Task ID (TSK#...), judul, username, atau komentar..."
             className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-light border border-border text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
           />
         </div>
@@ -477,6 +481,7 @@ export function TaskHistory() {
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-sm leading-snug">{a.task_title}</p>
                       <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        <TaskIdBadge task={a} showLabel />
                         <span className="text-[10px] text-muted">
                           {new Date(a.event_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
                         </span>
@@ -530,6 +535,7 @@ export function TaskHistory() {
                         )}
                       </div>
                       <div className="flex items-center gap-2 flex-wrap">
+                        <TaskIdBadge task={a} showLabel />
                         <p className="text-[10px] text-muted">
                           {isTimeout ? 'Kedaluwarsa ' : 'Ditolak '}
                           {new Date(a.event_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}

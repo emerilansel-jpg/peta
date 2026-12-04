@@ -1,6 +1,6 @@
 ﻿import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft, ExternalLink, Check, Camera, Link as LinkIcon, X,
   ArrowRight, MessageCircle, Target, Sparkles, Copy, Image as ImageIcon, Video, User, Flag, AlertTriangle, Download,
@@ -11,16 +11,35 @@ import { Button } from '../components/Button';
 import { CardSkeleton } from '../components/Skeleton';
 import { ConfettiBurst } from '../components/Confetti';
 import { supabase } from '../lib/supabase';
-import { createTaskAssignment, submitAssignmentProof, uploadTaskProofImage, getMyYouTubeAccounts, calculateFileSha256, verifyTaskUrl, reportBrokenTask, isInvalidOrSearchTaskUrl, getMyReviewImage, getReviewImageSignedUrl } from '../lib/api';
+import {
+  createTaskAssignment,
+  submitAssignmentProof,
+  uploadTaskProofImage,
+  getMyYouTubeAccounts,
+  calculateFileSha256,
+  verifyTaskUrl,
+  reportBrokenTask,
+  isInvalidOrSearchTaskUrl,
+  getMyReviewImage,
+  getReviewImageSignedUrl,
+  getTaskSlotAssetSummary,
+  downloadReviewImageFile,
+} from '../lib/api';
+import { AdminSlotAssetsPanel } from '../components/AdminSlotAssetsPanel';
+import { stripClientSuppliedTexts } from '../lib/internalText';
 import { WHATSAPP_GROUP_URL } from '../lib/config';
 import { toast } from '../components/Toast';
+import { TaskIdBadge } from '../components/TaskIdBadge';
 
 type Stage = 'preview' | 'submit' | 'done';
 
 export function TaskDetail() {
   const { taskId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [, setUser] = React.useState<any>(null);
+  const [isAdminViewer, setIsAdminViewer] = React.useState(false);
+  const [adminInspectOpen, setAdminInspectOpen] = React.useState(false);
   const [accounts, setAccounts] = React.useState<any[]>([]);
   const [selectedAccountId, setSelectedAccountId] = React.useState('');
   const [draftComment, setDraftComment] = React.useState('');
@@ -51,6 +70,12 @@ export function TaskDetail() {
       const { data } = await supabase.auth.getUser();
       if (!data.user) { navigate('/login'); return; }
       setUser(data.user);
+      const { data: userRow } = await supabase
+        .from('users')
+        .select('role')
+        .eq('id', data.user.id)
+        .maybeSingle();
+      setIsAdminViewer(userRow?.role === 'admin' || userRow?.role === 'lead');
       const { data: accs } = await supabase
         .from('reddit_accounts')
         .select('*')
@@ -145,46 +170,61 @@ export function TaskDetail() {
 
   // Google Maps review: client-supplied photo bound to MY assignment at claim
   // time (migration 20261120000000). Each reviewer gets a distinct photo.
-  const [reviewImage, setReviewImage] = React.useState<{ path: string; url: string } | null>(null);
   const [downloadingReviewPhoto, setDownloadingReviewPhoto] = React.useState(false);
 
-  const handleDownloadReviewPhoto = async () => {
-    if (!reviewImage?.url || downloadingReviewPhoto) return;
+  const { data: slotAssetSummary } = useQuery({
+    queryKey: ['taskSlotAssetSummary', taskId],
+    queryFn: () => getTaskSlotAssetSummary(taskId!),
+    enabled: !!taskId,
+  });
+
+  const {
+    data: reviewImage = null,
+    isLoading: reviewImageLoading,
+    isError: reviewImageQueryError,
+    refetch: loadAssignedReviewImage,
+  } = useQuery({
+    queryKey: ['myReviewImage', taskId, assignmentId],
+    queryFn: async () => {
+      const path = await getMyReviewImage(taskId!);
+      if (!path) return null;
+      const url = await getReviewImageSignedUrl(path);
+      if (!url) throw new Error('signed_url_failed');
+      return { path, url };
+    },
+    enabled: Boolean(isGoogleMapsReview && assignmentId && taskId),
+    retry: 1,
+  });
+  const reviewImageFailed = Boolean(
+    isGoogleMapsReview &&
+    assignmentId &&
+    !reviewImageLoading &&
+    !reviewImage &&
+    (reviewImageQueryError || slotAssetSummary?.my_assignment_has_image),
+  );
+
+  const handleDownloadReviewPhoto = async (
+    target?: { path: string; url?: string | null; prefix?: string },
+  ) => {
+    const path = target?.path || reviewImage?.path;
+    const url = target?.url ?? reviewImage?.url;
+    if (!path || downloadingReviewPhoto) return;
     setDownloadingReviewPhoto(true);
     try {
-      const resp = await fetch(reviewImage.url);
-      if (!resp.ok) throw new Error('download_failed');
-      const blob = await resp.blob();
-      const ext = reviewImage.path.split('.').pop()?.replace(/[^a-z0-9]/gi, '') || 'jpg';
-      const blobUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = `google-maps-review-photo.${ext}`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-      toast.success('Foto berhasil diunduh! Lampirkan pada ulasan Google Maps kamu.');
-    } catch {
-      window.open(reviewImage.url, '_blank', 'noopener,noreferrer');
+      const outcome = await downloadReviewImageFile(
+        path,
+        url,
+        target?.prefix || 'google-maps-review-foto',
+      );
+      if (outcome === 'downloaded') {
+        toast.success('Foto berhasil diunduh! Lampirkan pada ulasan Google Maps kamu.');
+      }
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Gagal mengunduh foto review.');
     } finally {
       setDownloadingReviewPhoto(false);
     }
   };
-  React.useEffect(() => {
-    if (!isGoogleMapsReview || !assignmentId || !taskId) return;
-    let cancelled = false;
-    setReviewImage(null);
-    (async () => {
-      const path = await getMyReviewImage(taskId);
-      if (!path || cancelled) return;
-      const url = await getReviewImageSignedUrl(path);
-      if (!cancelled && url) setReviewImage({ path, url });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [isGoogleMapsReview, assignmentId, taskId]);
 
   const [reportingBroken, setReportingBroken] = React.useState(false);
   const [showReportMenu, setShowReportMenu] = React.useState(false);
@@ -228,6 +268,7 @@ export function TaskDetail() {
     onSuccess: (a: { id: string; draft_comment?: string | null }) => {
       setAssignmentId(a.id);
       if (a.draft_comment) setDraftComment(a.draft_comment);
+      queryClient.invalidateQueries({ queryKey: ['taskSlotAssetSummary', taskId] });
       setStage('submit');
     },
     onError: (e: unknown) => {
@@ -328,7 +369,18 @@ export function TaskDetail() {
   // (QA3: empty-brief forum tasks could never be submitted — submit stayed disabled).
   // Standard-brief descriptions (marker-only) yield an empty commentPost, so the
   // final fallback is the raw description — never block the member.
-  const cleanedRawBrief = stripInternalBriefMarkers(task.brief);
+  const isReviewCategory = isGoogleMapsReview || isTrustpilotReview || isYelpReview || isClutchReview || isFacebookPageReview || isAvvoComment;
+  const hasPerSlotDraftIsolation = Boolean(
+    slotAssetSummary?.is_per_slot_allocation ||
+    Number(task.max_assignments || 1) > 1 ||
+    isReviewCategory ||
+    draftComment?.trim(),
+  );
+  const cleanedRawBrief = stripClientSuppliedTexts(
+    stripInternalBriefMarkers(task.brief),
+    { stripSingular: hasPerSlotDraftIsolation },
+  );
+  const generalBriefGuide = (cleanedRawBrief || task.description || '').trim();
   const parsedBriefPreview = splitForumBrief(cleanedRawBrief || task.description || '');
   const commentPost =
     parsedBriefPreview.commentPost.trim() ||
@@ -339,7 +391,6 @@ export function TaskDetail() {
         ? !!(draftComment?.trim() || commentPost || userNote.trim())
         : !!draftComment?.trim())
     : true;
-  const isReviewCategory = isGoogleMapsReview || isTrustpilotReview || isYelpReview || isClutchReview || isFacebookPageReview || isAvvoComment;
   const canSubmit = isGoogleMapsReview
     ? !!proofImageUrl && !!submittedUsername.trim() && liveProofConfirmed && !!assignmentId
     : isTrustpilotReview
@@ -369,6 +420,9 @@ export function TaskDetail() {
         <ConfettiBurst active={confetti} onDone={() => setConfetti(false)} />
         <div className="max-w-2xl mx-auto pb-8">
           <Card className="bg-gradient-to-br from-success/15 via-success/5 to-secondary/10 ring-success/30 text-center py-7">
+            <div className="mb-2 flex justify-center">
+              <TaskIdBadge task={task} showLabel />
+            </div>
             <h1 className="text-3xl font-extrabold text-success mb-2">Tersubmit!</h1>
             <p className="text-base text-dark/85 mb-4">
               Admin lagi verify screenshot kamu sekarang.
@@ -531,6 +585,7 @@ export function TaskDetail() {
             <div className="flex items-start gap-4">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
+                  <TaskIdBadge task={task} showLabel />
                   <span className="text-[10px] font-bold uppercase tracking-wide bg-primary/15 text-primary px-2 py-0.5 rounded-full">
                     {isQuoraUpvote ? 'Quora Up Vote' : isUpvote ? 'Upvote' : isPreferredSource ? 'Preferred Source' : isTrustpilotReview ? 'Trustpilot Review' : isGoogleMapsReview ? 'Google Maps Review' : isComment ? `${platformLabel} Comment` : isYouTubeUpload ? 'YouTube Upload' : `${platformLabel} Task`}
                   </span>
@@ -598,7 +653,9 @@ export function TaskDetail() {
                   {draftText && (
                     <div className="bg-yellow-50 ring-1 ring-yellow-300 rounded-xl p-3 text-xs leading-relaxed text-yellow-950">
                       <p className="text-[10px] font-bold uppercase text-yellow-900 mb-1">
-                        {isTrustpilotReview || isYelpReview || isClutchReview || isGoogleMapsReview
+                        {slotAssetSummary?.is_per_slot_allocation
+                          ? 'Brief Panduan Tugas'
+                          : isTrustpilotReview || isYelpReview || isClutchReview || isGoogleMapsReview
                           ? 'Brief & Draft Ulasan'
                           : isComment
                           ? 'Draft Komentar'
@@ -616,6 +673,58 @@ export function TaskDetail() {
                 </div>
               );
             })()}
+
+            {slotAssetSummary?.is_per_slot_allocation && (
+              <div className="mb-3 p-3.5 rounded-xl bg-amber-50 ring-2 ring-amber-300 text-xs text-amber-950 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <p className="font-extrabold text-amber-900 uppercase tracking-wide flex items-center gap-1.5">
+                    📦 Jatah 1 Army = {slotAssetSummary.total_drafts > 0 ? '1 Draf' : ''}{slotAssetSummary.total_drafts > 0 && slotAssetSummary.total_images > 0 ? ' + ' : ''}{slotAssetSummary.total_images > 0 ? '1 Foto Unik' : ''}
+                  </p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {slotAssetSummary.total_drafts > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-white ring-1 ring-amber-300 text-[10px] font-bold text-amber-900">
+                        Draf tersedia: {slotAssetSummary.available_drafts}/{slotAssetSummary.total_drafts}
+                      </span>
+                    )}
+                    {slotAssetSummary.total_images > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-orange-100 ring-1 ring-orange-300 text-[10px] font-bold text-orange-900">
+                        Foto tersedia: {slotAssetSummary.available_images}/{slotAssetSummary.total_images}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <p className="leading-relaxed">
+                  Supaya aman & gak bentrok dengan worker lain, setiap army hanya mendapat jatah{' '}
+                  <b>
+                    {slotAssetSummary.total_drafts > 0 ? '1 draf ulasan' : ''}
+                    {slotAssetSummary.total_drafts > 0 && slotAssetSummary.total_images > 0 ? ' dan ' : ''}
+                    {slotAssetSummary.total_images > 0 ? '1 foto khusus dari klien' : ''}
+                  </b>{' '}
+                  untuk slot yang diambil.
+                </p>
+                <p className="text-[11px] font-semibold text-amber-900">
+                  👉 Klik <b>&ldquo;Mulai Kerjakan Tugas →&rdquo;</b> di bawah untuk mengunci slot kamu — draf{slotAssetSummary.total_images > 0 ? ' beserta tombol download foto' : ''} khusus jatahmu akan langsung muncul di Step 2.
+                </p>
+
+                {isAdminViewer && task.source_order_id && (
+                  <details
+                    className="pt-2 border-t border-amber-200"
+                    onToggle={(e) => setAdminInspectOpen((e.currentTarget as HTMLDetailsElement).open)}
+                  >
+                    <summary className="cursor-pointer text-[11px] font-extrabold text-amber-900 hover:underline select-none">
+                      🔐 Inspeksi Admin: Lihat &amp; Unduh Aset Per Slot ({slotAssetSummary.total_drafts} draf · {slotAssetSummary.total_images} foto)
+                    </summary>
+                    <div className="mt-2.5">
+                      <AdminSlotAssetsPanel
+                        orderId={task.source_order_id}
+                        enabled={adminInspectOpen}
+                        tone="amber"
+                      />
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
 
             {isYouTubeUpload ? (
               !approvedYtAccount ? (
@@ -824,6 +933,7 @@ export function TaskDetail() {
           <div className="flex items-start gap-4">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1 flex-wrap">
+                <TaskIdBadge task={task} showLabel />
                 <span className="text-[10px] font-bold uppercase tracking-wide bg-primary/15 text-primary px-2 py-0.5 rounded-full">
                   {isQuoraUpvote ? 'Quora Up Vote' : isUpvote ? 'Upvote' : isPreferredSource ? 'Preferred Source' : isTrustpilotReview ? 'Trustpilot Review' : isGoogleMapsReview ? 'Google Maps Review' : isComment ? `${platformLabel} Comment` : isYouTubeUpload ? 'YouTube Upload' : `${platformLabel} Task`}
                 </span>
@@ -1029,7 +1139,7 @@ export function TaskDetail() {
               Legacy tasks packed both into brief — splitForumBrief() still handles them. */}
           {(() => {
             if (isFacebookPageReview) {
-              const guide = (task.brief || task.description || '').trim();
+              const guide = generalBriefGuide;
               return (
                 <div className="space-y-3 mb-3">
                   <div className="bg-blue-50 ring-2 ring-blue-400 rounded-xl p-4 border-l-4 border-blue-600 shadow-sm">
@@ -1072,7 +1182,7 @@ export function TaskDetail() {
             if (isTrustpilotReview || isYelpReview) {
               const platformName = isTrustpilotReview ? 'Trustpilot' : 'Yelp';
               const comment = draftComment?.trim();
-              const guide = (task.brief || task.description || '').trim();
+              const guide = generalBriefGuide;
               return (
                 <div className="space-y-3 mb-3">
                   <div className="bg-rose-50 ring-2 ring-rose-400 rounded-xl p-4 border-l-4 border-rose-600 shadow-sm">
@@ -1132,7 +1242,7 @@ export function TaskDetail() {
             // Clutch review tasks: show draft or guidelines with B2B verification rules
             if (isClutchReview) {
               const comment = draftComment?.trim();
-              const guide = (task.brief || task.description || '').trim();
+              const guide = generalBriefGuide;
               return (
                 <div className="space-y-3 mb-3">
                   <div className="bg-indigo-50 ring-2 ring-indigo-400 rounded-xl p-4 border-l-4 border-indigo-600 shadow-sm">
@@ -1204,7 +1314,7 @@ export function TaskDetail() {
                 // Google Maps review tasks: show draft or guidelines with Anti-Drop rules
                 if (isGoogleMapsReview) {
                   const comment = draftComment?.trim();
-                  const guide = (task.brief || task.description || '').trim();
+                  const guide = generalBriefGuide;
                   return (
                     <div className="space-y-3 mb-3">
                       <div className="bg-emerald-50 ring-2 ring-emerald-400 rounded-xl p-4 border-l-4 border-emerald-600 shadow-sm">
@@ -1223,9 +1333,14 @@ export function TaskDetail() {
                       {comment && (
                         <div className="bg-emerald-50 ring-1 ring-emerald-300 rounded-xl p-3">
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <p className="text-[10px] uppercase font-bold tracking-wide text-emerald-900">
-                              Draft review yang harus diposting
-                            </p>
+                            <div>
+                              <p className="text-[10px] uppercase font-bold tracking-wide text-emerald-900">
+                                Draft review yang harus diposting
+                              </p>
+                              <p className="text-[10px] text-emerald-800">
+                                Jatah 1 draf khusus untuk slot kamu (tidak dipakai worker lain).
+                              </p>
+                            </div>
                             <button
                               type="button"
                               onClick={async () => {
@@ -1257,6 +1372,11 @@ export function TaskDetail() {
                           </p>
                         </div>
                       )}
+                      {reviewImageLoading && slotAssetSummary && slotAssetSummary.total_images > 0 && (
+                        <div className="p-3.5 rounded-xl bg-orange-50 ring-1 ring-orange-200 text-xs text-orange-900">
+                          ⏳ Memuat foto khusus jatah slot kamu...
+                        </div>
+                      )}
                       {reviewImage && (
                         <div className="p-3.5 rounded-xl bg-orange-50 ring-2 ring-orange-300 text-xs text-orange-950">
                           <p className="font-extrabold text-orange-900 mb-1.5 flex items-center gap-1">
@@ -1268,12 +1388,12 @@ export function TaskDetail() {
                             className="w-full max-h-56 object-contain bg-white rounded-lg ring-1 ring-orange-200 mb-2"
                           />
                           <p className="leading-relaxed mb-2">
-                            Unduh dan lampirkan <b>foto ini</b> saat memposting ulasan Google Maps kamu. Foto ini khusus untuk slot kamu — worker lain mendapat foto berbeda sehingga aman dari duplikasi.
+                            Unduh dan lampirkan <b>foto ini</b> saat memposting ulasan Google Maps kamu. Jatah 1 army = 1 foto unik — worker lain mendapat foto berbeda sehingga aman dari duplikasi.
                           </p>
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
-                              onClick={handleDownloadReviewPhoto}
+                              onClick={() => handleDownloadReviewPhoto()}
                               disabled={downloadingReviewPhoto}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-[11px] font-bold"
                             >
@@ -1288,6 +1408,18 @@ export function TaskDetail() {
                               <ExternalLink size={12} /> Buka ukuran penuh
                             </a>
                           </div>
+                        </div>
+                      )}
+                      {!reviewImageLoading && !reviewImage && reviewImageFailed && (
+                        <div className="p-3.5 rounded-xl bg-rose-50 ring-1 ring-rose-300 text-xs text-rose-950 flex items-center justify-between gap-2 flex-wrap">
+                          <span>⚠️ Foto khusus slot kamu gagal dimuat.</span>
+                          <button
+                            type="button"
+                            onClick={() => loadAssignedReviewImage()}
+                            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold"
+                          >
+                            Muat ulang foto
+                          </button>
                         </div>
                       )}
                     </div>
@@ -1370,7 +1502,7 @@ export function TaskDetail() {
               : draftComment?.trim();
             const legacyStd = isForumComment ? splitForumBrief(stripInternalBriefMarkers(task.brief)).standardBrief : '';
             const instructions = isLinkedInComment || isFacebookGroupComment || isFacebookPageReview || isAvvoComment
-              ? (task.brief || task.description || '').trim()
+              ? generalBriefGuide
               : memberSafePostingBrief(legacyStd || task.description || '').trim();
             if (!comment && !instructions) return null;
             return (
@@ -1515,7 +1647,7 @@ export function TaskDetail() {
                   </span>
                   <button
                     type="button"
-                    onClick={handleDownloadReviewPhoto}
+                    onClick={() => handleDownloadReviewPhoto()}
                     disabled={downloadingReviewPhoto}
                     className="shrink-0 px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px]"
                   >

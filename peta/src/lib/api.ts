@@ -1509,6 +1509,7 @@ export async function adminReviewAssignmentVisibility(
 // Army-side: list tasks this user can actually do right now (filtered server-side).
 export type EligibleTask = {
   id: string;
+  task_code?: string | null;
   title: string;
   description: string;
   brief: string | null;
@@ -1542,6 +1543,7 @@ export async function listEligibleTasksForUser(): Promise<EligibleTask[]> {
 export type MyAssignmentRow = {
   id: string;
   task_id: string;
+  task_code?: string | null;
   status: 'submitted' | 'rejected' | 'in_progress' | 'approved';
   admin_notes: string | null;
   can_retry: boolean;
@@ -1565,6 +1567,7 @@ export type TaskHistoryRow = {
   id: string;
   assignment_id: string;
   task_id: string;
+  task_code?: string | null;
   status: 'approved' | 'rejected' | 'reverted';
   admin_notes: string | null;
   can_retry: boolean;
@@ -1861,6 +1864,119 @@ export async function getReviewImageSignedUrl(storagePath: string): Promise<stri
     return null;
   }
   return data?.signedUrl || null;
+}
+
+export interface TaskSlotAssetSummary {
+  total_drafts: number;
+  available_drafts: number;
+  total_images: number;
+  available_images: number;
+  has_paired_images: boolean;
+  is_per_slot_allocation: boolean;
+  my_assignment_has_image: boolean;
+}
+
+export async function getTaskSlotAssetSummary(taskId: string): Promise<TaskSlotAssetSummary | null> {
+  const { data, error } = await supabase.rpc('fn_get_task_slot_asset_summary', { p_task_id: taskId });
+  if (error) {
+    console.warn('getTaskSlotAssetSummary failed:', error);
+    return null;
+  }
+  return (data as TaskSlotAssetSummary | null) || null;
+}
+
+export interface AdminTaskSlotDraft {
+  id: string;
+  draft_index: number;
+  comment_text: string;
+  assignment_id: string | null;
+  is_assigned: boolean;
+}
+
+export interface AdminTaskSlotImage {
+  id: string;
+  image_index: number;
+  draft_index: number | null;
+  storage_path: string;
+  assignment_id: string | null;
+  is_assigned: boolean;
+  signedUrl: string | null;
+}
+
+export interface AdminTaskSlotAssets {
+  drafts: AdminTaskSlotDraft[];
+  images: AdminTaskSlotImage[];
+}
+
+export async function adminGetTaskSlotAssets(orderId: number): Promise<AdminTaskSlotAssets> {
+  const { data, error } = await supabase.rpc('admin_get_task_slot_assets', { p_order_id: orderId });
+  if (error || !data) {
+    if (error) console.warn('adminGetTaskSlotAssets failed:', error);
+    return { drafts: [], images: [] };
+  }
+  const raw = data as {
+    drafts?: AdminTaskSlotDraft[];
+    images?: Array<Omit<AdminTaskSlotImage, 'signedUrl'>>;
+  };
+  const rawImages = raw.images || [];
+  const images: AdminTaskSlotImage[] = await Promise.all(
+    rawImages.map(async (img) => ({
+      ...img,
+      signedUrl: await getReviewImageSignedUrl(img.storage_path),
+    })),
+  );
+  return {
+    drafts: raw.drafts || [],
+    images,
+  };
+}
+
+export async function downloadReviewImageFile(
+  storagePath: string,
+  signedUrl?: string | null,
+  filenamePrefix = 'google-maps-review-foto',
+): Promise<'downloaded' | 'opened'> {
+  let blob: Blob | null = null;
+  try {
+    const { data, error } = await supabase.storage.from('review-images').download(storagePath);
+    if (!error && data) {
+      blob = data;
+    }
+  } catch {
+    // Fall back to signed URL fetch below.
+  }
+
+  const resolvedUrl = signedUrl || (blob ? null : await getReviewImageSignedUrl(storagePath));
+  if (!blob && resolvedUrl) {
+    try {
+      const resp = await fetch(resolvedUrl);
+      if (resp.ok) {
+        blob = await resp.blob();
+      }
+    } catch {
+      // Fall back to opening signed URL in a new tab below.
+    }
+  }
+
+  if (blob) {
+    const ext = storagePath.split('.').pop()?.replace(/[^a-z0-9]/gi, '') || 'jpg';
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = `${filenamePrefix}.${ext}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    return 'downloaded';
+  }
+
+  if (resolvedUrl) {
+    window.open(resolvedUrl, '_blank', 'noopener,noreferrer');
+    return 'opened';
+  }
+
+  throw new Error('Gagal mengunduh foto review');
 }
 
 export async function getReviewImagesByAssignmentIds(

@@ -59,6 +59,7 @@ export type Database = {
           post_to_wa_group: boolean | null;
           wa_group_draft: string | null;
           source_order_id: number | null;
+          task_code: string | null;
           created_by: string | null;
           created_at: string;
           updated_at: string;

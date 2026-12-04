@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { Check, X, ExternalLink, Clock, ImageIcon, Undo2 } from 'lucide-react';
+import { Check, X, ExternalLink, Clock, ImageIcon, Undo2, Search } from 'lucide-react';
 import { Layout } from '../../components/Layout';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { CardSkeleton } from '../../components/Skeleton';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { TaskIdBadge } from '../../components/TaskIdBadge';
 import { supabase } from '../../lib/supabase';
 import { adminApproveAssignment, adminRejectAssignment, adminRevertAssignment, adminRepairAssignmentUserId, sendTaskApprovedEmail, sendPetaEmail, adminReviewAssignmentVisibility, getReviewImagesByAssignmentIds } from '../../lib/api';
 import { toast } from '../../components/Toast';
+import { matchesTaskCodeQuery } from '../../lib/taskCode';
 
 // ─── Multi-proof helpers (proof_media jsonb, additive to legacy cols) ───
 export function proofImages(a: any): string[] {
@@ -98,6 +100,7 @@ export function AdminApprovalQueue() {
   const [view, setView] = useState<'pending' | 'approved' | 'rejected' | 'reverted'>('pending');
   // Category filter: 'all' | 'regular' (exclude reddit_challenge) | 'challenge'.
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'regular' | 'challenge'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   // Date range filter — scoped to the history tabs. Format YYYY-MM-DD.
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -158,6 +161,7 @@ export function AdminApprovalQueue() {
         submitted_at: r.submitted_at,
         tasks: {
           title: r.task_title,
+          task_code: r.task_code ?? null,
           reward_amount: r.task_reward,
           target_url: r.task_target_url,
           task_category: r.task_category,
@@ -172,7 +176,24 @@ export function AdminApprovalQueue() {
     refetchInterval: 30_000, // surface new submissions within 30s
   });
 
-  // Apply category filter (all / regular / challenge) to pending view.
+  // Apply category filter (all / regular / challenge) and search query to pending view.
+  const matchesApprovalSearch = (a: {
+    tasks?: { title?: string | null; task_code?: string | null } | null;
+    army_name?: string | null;
+    army_email?: string | null;
+    reddit_accounts?: { username?: string | null } | null;
+  }) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      matchesTaskCodeQuery(a.tasks, searchQuery) ||
+      (a.tasks?.title || '').toLowerCase().includes(q) ||
+      (a.army_name || '').toLowerCase().includes(q) ||
+      (a.army_email || '').toLowerCase().includes(q) ||
+      (a.reddit_accounts?.username || '').toLowerCase().includes(q)
+    );
+  };
+
   const filteredAssignments = assignments.filter((a: any) => {
     // Category filter
     if (categoryFilter !== 'all') {
@@ -180,7 +201,7 @@ export function AdminApprovalQueue() {
       if (categoryFilter === 'challenge' && !isChallenge) return false;
       if (categoryFilter === 'regular' && isChallenge) return false;
     }
-    return true;
+    return matchesApprovalSearch(a);
   });
 
   // History audit trail — admin can review past approvals + rejections
@@ -218,6 +239,7 @@ export function AdminApprovalQueue() {
     resolved_at: r.resolved_at,
     tasks: {
       title: r.task_title,
+      task_code: r.task_code ?? null,
       reward_amount: r.task_reward,
       target_url: r.task_target_url,
       task_category: r.task_category,
@@ -231,7 +253,8 @@ export function AdminApprovalQueue() {
   const approvedHistory = history.filter((h) => h.status === 'approved');
   const rejectedHistory = history.filter((h) => h.status === 'rejected');
   const revertedHistory = history.filter((h) => h.status === 'reverted');
-  const visibleHistory = view === 'approved' ? approvedHistory : view === 'rejected' ? rejectedHistory : revertedHistory;
+  const visibleHistory = (view === 'approved' ? approvedHistory : view === 'rejected' ? rejectedHistory : revertedHistory)
+    .filter(matchesApprovalSearch);
 
   const gmapsAssignmentIds = (view === 'pending' ? filteredAssignments : visibleHistory)
     .filter((a: any) => a.tasks?.task_category === 'google_maps_review' || a.tasks?.task_category === 'google_maps_review_targeted')
@@ -349,7 +372,7 @@ export function AdminApprovalQueue() {
       </div>
 
       {/* View toggle: live queue | approved history | rejected history */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar mb-4">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar mb-3">
         {([
           ['pending', `Menunggu (${assignments.length})`],
           ['approved', `Approved (${approvedHistory.length})`],
@@ -374,6 +397,18 @@ export function AdminApprovalQueue() {
             {label}
           </button>
         ))}
+      </div>
+
+      {/* Search by Task ID, title, or member */}
+      <div className="relative mb-3">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Cari Task ID (mis. TSK#288), judul task, atau member..."
+          className="w-full min-h-[42px] pl-10 pr-4 rounded-xl bg-white ring-1 ring-border text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+        />
       </div>
 
       {/* Category filter (only for pending view) — surface or hide Reddit Army challenge tasks. */}
@@ -520,6 +555,7 @@ export function AdminApprovalQueue() {
                   <div className="flex items-start justify-between gap-3 mb-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
+                        <TaskIdBadge task={a.tasks} showLabel />
                         <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
                           a.status === 'reverted'
                             ? 'bg-warning/15 text-warning'
@@ -611,6 +647,16 @@ export function AdminApprovalQueue() {
           <p className="font-bold">Inbox zero!</p>
           <p className="text-sm text-muted">Semua task sudah direview.</p>
         </Card>
+      ) : filteredAssignments.length === 0 ? (
+        <Card className="text-center py-10">
+          <p className="font-bold">Tidak ada yang cocok</p>
+          <p className="text-sm text-muted mt-1">Coba kata kunci Task ID atau filter lain.</p>
+          {searchQuery.trim() && (
+            <Button onClick={() => setSearchQuery('')} variant="outline" size="sm" className="mt-3">
+              Reset pencarian
+            </Button>
+          )}
+        </Card>
       ) : (
         <>
           {/* Desktop table — dense scannable layout for fast triage */}
@@ -649,6 +695,9 @@ export function AdminApprovalQueue() {
                         )}
                       </td>
                       <td className="px-2 py-3 align-top">
+                        <div className="mb-1">
+                          <TaskIdBadge task={a.tasks} showLabel />
+                        </div>
                         <p className="font-bold leading-snug">{a.tasks?.title}</p>
                         {a.tasks?.target_url && (
                           <a
@@ -793,6 +842,9 @@ export function AdminApprovalQueue() {
                 <Card key={a.id} padding="sm">
                   <div className="flex items-start justify-between gap-3 mb-2">
                     <div className="min-w-0 flex-1">
+                      <div className="mb-1">
+                        <TaskIdBadge task={a.tasks} showLabel />
+                      </div>
                       <p className="font-bold text-sm leading-snug truncate">{a.tasks?.title}</p>
                       <div className="flex items-center gap-2 text-[11px] text-muted mt-0.5 flex-wrap">
                         <span className="font-semibold text-slate-900">{a.army_name || '-'}</span>

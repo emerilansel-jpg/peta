@@ -33,6 +33,8 @@ import {
 import { ImageUploadWithPaste } from '../../components/ImageUploadWithPaste';
 import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { cleanInternalText } from '../../../../lib/internalText';
+import { supabase } from '../../../../lib/supabase';
+import { resolveTaskCode } from '../../../../lib/taskCode';
 
 const STATUS_CONFIG: Record<string, { label: string; class: string; dot: string }> = {
   pending: { label: 'Pending', class: 'bg-amber-50 text-amber-700 ring-amber-200', dot: 'bg-amber-500' },
@@ -450,6 +452,7 @@ export function AdminOrders() {
       {/* Edit modal */}
       {editingOrder && (
         <OrderEditModal
+          key={editingOrder.id}
           order={editingOrder}
           onClose={() => setEditingOrder(null)}
           onSaved={() => {
@@ -547,21 +550,47 @@ function OrderEditModal({
   const [supplierRef, setSupplierRef] = useState<string>('');
   const [supplierNotes, setSupplierNotes] = useState<string>('');
   const [commentDrafts, setCommentDrafts] = useState<Array<{ id: string; draft_index: number; comment_text: string }>>([]);
+  const [linkedTask, setLinkedTask] = useState<{ id: string; task_code: string | null; status: string } | null>(null);
 
   useEffect(() => {
+    let active = true;
     getTicketByOrderId(order.id).then((t) => {
-      if (t) setTicketId(t.id);
+      if (active && t) setTicketId(t.id);
     });
-    getOrderCommentDrafts(order.id).then(setCommentDrafts);
+    getOrderCommentDrafts(order.id).then((drafts) => {
+      if (active) setCommentDrafts(drafts);
+    });
+    if (order.target_type !== 'reseller_order') {
+      supabase
+        .from('tasks')
+        .select('id, task_code, status')
+        .eq('source_order_id', order.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (!active) return;
+          if (data) {
+            setLinkedTask({
+              id: data.id,
+              task_code: (data as { task_code?: string | null }).task_code ?? null,
+              status: data.status,
+            });
+          } else {
+            setLinkedTask(null);
+          }
+        });
+    }
     getAdminSupplierFulfillment(order.id).then((f) => {
-      if (f) {
+      if (active && f) {
         setFulfillment(f);
         setFulfillmentStatus(f.fulfillment_status || 'pending');
         setSupplierRef(f.supplier_order_ref || '');
         setSupplierNotes(f.supplier_notes || '');
       }
     });
-  }, [order.id]);
+    return () => {
+      active = false;
+    };
+  }, [order.id, order.target_type]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -613,7 +642,15 @@ function OrderEditModal({
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
         <div className="sticky top-0 bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
           <div>
-            <h3 className="text-xl font-bold text-slate-900">Order #{order.id}</h3>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-xl font-bold text-slate-900">Order #{order.id}</h3>
+              {order.target_type !== 'reseller_order' && (
+                <span className="inline-flex items-center gap-1 font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 ring-1 ring-slate-200 select-all">
+                  PeTa: {resolveTaskCode({ task_code: linkedTask?.task_code, source_order_id: order.id })}
+                  {linkedTask?.status ? ` · ${linkedTask.status}` : ''}
+                </span>
+              )}
+            </div>
             <p className="text-sm text-slate-500">{order.users?.email}</p>
           </div>
           <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100">

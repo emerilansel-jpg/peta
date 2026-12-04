@@ -784,6 +784,113 @@ console.log('\n[36/36] Verifying platform category placement for dynamic catalog
   console.log('  ✓ Platform category placement & dynamic filtering contracts verified.');
 }
 
+console.log('\n[37/37] Verifying PeTa human-readable Task ID (TSK#<order_id> / TSK-M#<seq>) contracts...');
+{
+  const taskCodeMigrationPath = path.join(rootDir, 'supabase', 'migrations', '20261204000000_peta_task_code_id.sql');
+  assert.ok(fs.existsSync(taskCodeMigrationPath), 'Migration 20261204000000_peta_task_code_id.sql must exist');
+  const taskCodeSql = fs.readFileSync(taskCodeMigrationPath, 'utf8');
+  assert.ok(
+    taskCodeSql.includes('ADD COLUMN IF NOT EXISTS task_code text') &&
+    taskCodeSql.includes('CREATE SEQUENCE IF NOT EXISTS public.peta_manual_task_seq') &&
+    taskCodeSql.includes("'TSK#' || NEW.source_order_id::text") &&
+    taskCodeSql.includes("'TSK-M#' || nextval('public.peta_manual_task_seq')::text") &&
+    taskCodeSql.includes('idx_tasks_task_code') &&
+    taskCodeSql.includes('trg_assign_task_code'),
+    'Migration 20261204000000 must define task_code column, trigger, backfill, and unique index'
+  );
+  for (const fn of [
+    'list_eligible_tasks_for_user()',
+    'list_eligible_tasks_for_user(p_user_id uuid)',
+    'get_my_pending_assignments()',
+    'get_my_task_history()',
+    'admin_pending_approvals()',
+    'admin_approval_history(',
+  ]) {
+    assert.ok(taskCodeSql.includes(fn) && taskCodeSql.includes('task_code'), `Migration must expose task_code in ${fn}`);
+  }
+
+  const taskCodeUtilPath = path.join(rootDir, 'src', 'lib', 'taskCode.ts');
+  const taskCodeBadgePath = path.join(rootDir, 'src', 'components', 'TaskIdBadge.tsx');
+  assert.ok(fs.existsSync(taskCodeUtilPath), 'src/lib/taskCode.ts must exist');
+  assert.ok(fs.existsSync(taskCodeBadgePath), 'src/components/TaskIdBadge.tsx must exist');
+  const taskCodeUtil = fs.readFileSync(taskCodeUtilPath, 'utf8');
+  assert.ok(
+    taskCodeUtil.includes('export function resolveTaskCode') &&
+    taskCodeUtil.includes('export function matchesTaskCodeQuery') &&
+    taskCodeUtil.includes('TSK#${orderNum}'),
+    'taskCode.ts must export resolveTaskCode and matchesTaskCodeQuery'
+  );
+
+  for (const relPath of [
+    'src/pages/Tasks.tsx',
+    'src/pages/TaskDetail.tsx',
+    'src/pages/TaskHistory.tsx',
+    'src/pages/admin/TaskQueue.tsx',
+    'src/pages/admin/ApprovalQueue.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(rootDir, relPath), 'utf8');
+    assert.ok(src.includes('TaskIdBadge'), `${relPath} must display TaskIdBadge`);
+  }
+  const adminOrdersSrc = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'pages', 'admin', 'AdminOrders.tsx'), 'utf8');
+  assert.ok(adminOrdersSrc.includes('resolveTaskCode'), 'AdminOrders.tsx must display linked PeTa Task ID for Straight admins');
+  const straightOrderDetailSrc = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'pages', 'RedditOrderDetail.tsx'), 'utf8');
+  assert.ok(!straightOrderDetailSrc.includes('TaskIdBadge') && !straightOrderDetailSrc.includes('TSK#'), 'Client-facing RedditOrderDetail must NOT leak PeTa Task IDs');
+  console.log('  ✓ PeTa Task ID (TSK#<order_id> / TSK-M#<seq>) contracts verified.');
+}
+
+console.log('\n[38/38] Verifying per-slot review draft isolation and PeTa photo download contracts...');
+{
+  const slotMigrationPath = path.join(rootDir, 'supabase', 'migrations', '20261204010000_fix_per_slot_review_drafts_and_images.sql');
+  assert.ok(fs.existsSync(slotMigrationPath), 'Migration 20261204010000_fix_per_slot_review_drafts_and_images.sql must exist');
+  const slotSql = fs.readFileSync(slotMigrationPath, 'utf8');
+  assert.ok(
+    slotSql.includes('fn_sync_order_drafts_to_task_brief') &&
+    !slotSql.includes("string_agg(") &&
+    slotSql.includes('IF v_draft_count > 1') &&
+    slotSql.includes('OR v_image_count > 0') &&
+    slotSql.includes('fn_get_task_slot_asset_summary') &&
+    slotSql.includes('admin_get_task_slot_assets') &&
+    slotSql.includes('public.is_admin()'),
+    'Migration 20261204010000 must isolate multi-slot drafts, upgrade review image lookup, and add slot summary/admin RPCs'
+  );
+
+  const internalTextSrc = fs.readFileSync(path.join(rootDir, 'src', 'lib', 'internalText.ts'), 'utf8');
+  assert.ok(internalTextSrc.includes('export function stripClientSuppliedTexts'), 'internalText.ts must export stripClientSuppliedTexts');
+
+  const petaApiSrc = fs.readFileSync(path.join(rootDir, 'src', 'lib', 'api.ts'), 'utf8');
+  assert.ok(
+    petaApiSrc.includes('export async function getTaskSlotAssetSummary') &&
+    petaApiSrc.includes('export async function adminGetTaskSlotAssets') &&
+    petaApiSrc.includes('export async function downloadReviewImageFile'),
+    'api.ts must export slot asset summary, admin slot inspector, and download helper'
+  );
+
+  const adminPanelSrc = fs.readFileSync(path.join(rootDir, 'src', 'components', 'AdminSlotAssetsPanel.tsx'), 'utf8');
+  assert.ok(
+    adminPanelSrc.includes('adminGetTaskSlotAssets') &&
+    adminPanelSrc.includes('downloadReviewImageFile'),
+    'AdminSlotAssetsPanel must render and download slot assets for admins'
+  );
+
+  const taskDetailLatest = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'TaskDetail.tsx'), 'utf8');
+  assert.ok(
+    taskDetailLatest.includes('stripClientSuppliedTexts') &&
+    taskDetailLatest.includes('getTaskSlotAssetSummary') &&
+    taskDetailLatest.includes('downloadReviewImageFile') &&
+    taskDetailLatest.includes('Jatah 1 Army =') &&
+    taskDetailLatest.includes('FOTO DARI KLIEN — WAJIB DIPAKAI DI ULASAN'),
+    'TaskDetail must enforce per-slot draft isolation and downloadable client photo UI'
+  );
+
+  const taskQueueLatest = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'admin', 'TaskQueue.tsx'), 'utf8');
+  assert.ok(
+    taskQueueLatest.includes('AdminSlotAssetsPanel') &&
+    taskQueueLatest.includes('stripClientSuppliedTexts'),
+    'TaskQueue must display admin slot assets with photo downloads'
+  );
+  console.log('  ✓ Per-slot review draft isolation and PeTa photo download contracts verified.');
+}
+
 											console.log('===================================================');
 										console.log('ALL SECURITY AND QA REGRESSION CHECKS PASSED (100%)');
 										console.log('===================================================');

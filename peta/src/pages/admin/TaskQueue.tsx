@@ -1,7 +1,7 @@
 import React from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Plus, X, Download, ExternalLink, Zap, Pencil, Calendar, ClipboardList, ShieldCheck, Clock3, Users, GripVertical, Eye, EyeOff, Trash2, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Plus, X, Download, ExternalLink, Zap, Pencil, Calendar, ClipboardList, ShieldCheck, Clock3, Users, GripVertical, Eye, EyeOff, Trash2, AlertTriangle, RefreshCw, Search } from 'lucide-react';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -10,10 +10,13 @@ import { Layout } from '../../components/Layout';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { CardSkeleton } from '../../components/Skeleton';
+import { TaskIdBadge } from '../../components/TaskIdBadge';
+import { AdminSlotAssetsPanel } from '../../components/AdminSlotAssetsPanel';
 import { supabase } from '../../lib/supabase';
 import { toast } from '../../components/Toast';
 import { listPendingRedditOrders, importRedditOrder, adminUpdateTask, adminCreateTask, adminUpdateTaskStatus, adminDeleteTask, adminReviewTaskEligibility, adminCancelInProgressAssignment, isInvalidOrSearchTaskUrl, verifyTaskUrlsBatch, adminMarkTaskUrlHealth } from '../../lib/api';
-import { cleanInternalText } from '../../lib/internalText';
+import { cleanInternalText, stripClientSuppliedTexts } from '../../lib/internalText';
+import { matchesTaskCodeQuery, resolveTaskCode } from '../../lib/taskCode';
 
 // Convert ISO timestamp to local-datetime input format (YYYY-MM-DDTHH:mm).
 function isoToLocalInput(iso: string | null | undefined): string {
@@ -78,6 +81,7 @@ type TaskRow = {
   status: TaskStatus;
   display_order: number;
   is_hidden: boolean;
+  task_code?: string | null;
   source_order_id?: number | null;
   source_order?: { status?: string | null; user_id?: string | null } | null;
   task_assignments?: Array<{ status: string }>;
@@ -130,6 +134,7 @@ function SortableTaskItem({
   const workingCount = (task as any).task_assignments?.filter((a: any) => a.status === 'in_progress').length || 0;
   const waitingCount = (task as any).task_assignments?.filter((a: any) => a.status === 'submitted').length || 0;
   const approvedPct = Math.min(100, Math.round((approvedCount / Math.max(1, Number(task.max_assignments || 1))) * 100));
+  const [slotAssetsOpen, setSlotAssetsOpen] = React.useState(false);
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -155,6 +160,7 @@ function SortableTaskItem({
             <div className="flex items-start justify-between gap-3 mb-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
+                  <TaskIdBadge task={task} showLabel />
                   <span className="text-[10px] uppercase tracking-wide font-bold bg-light text-muted px-2 py-0.5 rounded-full">
                     {formatTaskCategory(task)}
                   </span>
@@ -189,20 +195,49 @@ function SortableTaskItem({
                   {task.title}
                 </p>
                 <p className="text-xs text-muted line-clamp-1">{formatTaskDescription(task)}</p>
-                {task.brief && task.brief.trim() && (
-                  <details className="mt-1.5">
+                {((task.brief && task.brief.trim()) || task.source_order_id) && (
+                  <details
+                    className="mt-1.5"
+                    onToggle={(e) => setSlotAssetsOpen((e.currentTarget as HTMLDetailsElement).open)}
+                  >
                     <summary className="text-[11px] font-bold text-warning bg-warning/10 px-2 py-0.5 rounded-full inline-flex items-center gap-1 cursor-pointer hover:bg-warning/20 list-none">
-                      Brief lengkap - klik buka
+                      {task.source_order_id ? 'Brief & aset per slot - klik buka' : 'Brief lengkap - klik buka'}
                     </summary>
                     <div className="mt-2 space-y-2">
-                      <div className="p-2.5 bg-yellow-50 ring-1 ring-yellow-200 rounded-lg text-xs whitespace-pre-line leading-relaxed text-yellow-950">
-                        <p className="font-extrabold uppercase text-[10px] mb-1">Comment/Post</p>
-                        {cleanInternalText(splitForumBrief(task.brief).commentPost || '-')}
-                      </div>
-                      <div className="p-2.5 bg-sky-50 ring-1 ring-sky-200 rounded-lg text-xs whitespace-pre-line leading-relaxed text-sky-950">
-                        <p className="font-extrabold uppercase text-[10px] mb-1">Standard Brief</p>
-                        {cleanInternalText(splitForumBrief(task.brief).standardBrief || '-')}
-                      </div>
+                      {(() => {
+                        if (!task.brief || !task.brief.trim()) return null;
+                        const cleanedBriefParts = splitForumBrief(
+                          stripClientSuppliedTexts(task.brief, { stripSingular: Number(task.max_assignments || 1) > 1 }),
+                        );
+                        return (
+                          <>
+                            {cleanedBriefParts.commentPost && (
+                              <div className="p-2.5 bg-yellow-50 ring-1 ring-yellow-200 rounded-lg text-xs whitespace-pre-line leading-relaxed text-yellow-950">
+                                <p className="font-extrabold uppercase text-[10px] mb-1">Brief / Comment</p>
+                                {cleanInternalText(cleanedBriefParts.commentPost || '-')}
+                              </div>
+                            )}
+                            {cleanedBriefParts.standardBrief && (
+                              <div className="p-2.5 bg-sky-50 ring-1 ring-sky-200 rounded-lg text-xs whitespace-pre-line leading-relaxed text-sky-950">
+                                <p className="font-extrabold uppercase text-[10px] mb-1">Standard Brief</p>
+                                {cleanInternalText(cleanedBriefParts.standardBrief || '-')}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
+                      {task.source_order_id && (
+                        <div className="p-2.5 bg-amber-50/70 ring-1 ring-amber-200 rounded-lg space-y-2">
+                          <p className="font-extrabold uppercase text-[10px] text-amber-900">
+                            Jatah Per Slot (1 Army = 1 Draf + Foto Unik)
+                          </p>
+                          <AdminSlotAssetsPanel
+                            orderId={task.source_order_id}
+                            enabled={slotAssetsOpen}
+                            tone="amber"
+                          />
+                        </div>
+                      )}
                       {(task.post_to_wa_group || Boolean(task.wa_group_draft?.trim())) && (
                         <div className="p-2.5 bg-green-50 ring-1 ring-green-200 rounded-lg text-xs whitespace-pre-line leading-relaxed text-green-950">
                           <p className="font-extrabold uppercase text-[10px] mb-1">
@@ -305,7 +340,7 @@ function SortableTaskItem({
                     task.status === 'paused' ? 'bg-slate-100 text-slate-700' :
                     'bg-warning/10 text-warning'
                   }`}>
-                    #{task.source_order_id} B2B {
+                    B2B {
                       task.source_order?.status === 'cancelled'
                         ? '✕ Order Cancelled'
                         : isBrokenTask(task)
@@ -373,6 +408,7 @@ export function AdminTaskQueue() {
   const navigate = useNavigate();
   const [showSheet, setShowSheet] = React.useState(false);
   const [filter, setFilter] = React.useState<FilterKey>('all');
+  const [searchQuery, setSearchQuery] = React.useState('');
   // Scope separates Regular tasks from Reddit Army challenge tasks
   // (task_category='reddit_challenge') so they don't mix in one list.
   const [scope, setScope] = React.useState<'all' | 'regular' | 'army'>('all');
@@ -710,12 +746,22 @@ export function AdminTaskQueue() {
     !t.is_hidden && t.status !== 'completed' && isBrokenTask(t) && t.source_order?.status !== 'cancelled';
 
   const filtered = scoped.filter((t) => {
-    if (filter === 'all') return !t.is_hidden && !(t.status !== 'active' && isBrokenTask(t));
-    if (filter === 'hidden') return t.is_hidden;
-    if (filter === 'broken') return isBrokenQuarantined(t);
-    if (filter === 'pending_review') return t.eligibility_status === 'pending' && !t.is_hidden;
-    if (filter === 'paused') return t.status === 'paused' && !t.is_hidden && !isBrokenTask(t);
-    return t.status === filter && !t.is_hidden;
+    const matchesStatus =
+      filter === 'all' ? !t.is_hidden && !(t.status !== 'active' && isBrokenTask(t)) :
+      filter === 'hidden' ? t.is_hidden :
+      filter === 'broken' ? isBrokenQuarantined(t) :
+      filter === 'pending_review' ? t.eligibility_status === 'pending' && !t.is_hidden :
+      filter === 'paused' ? t.status === 'paused' && !t.is_hidden && !isBrokenTask(t) :
+      t.status === filter && !t.is_hidden;
+    if (!matchesStatus) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      matchesTaskCodeQuery(t, searchQuery) ||
+      (t.title || '').toLowerCase().includes(q) ||
+      (t.target_url || '').toLowerCase().includes(q) ||
+      (t.task_category || '').toLowerCase().includes(q)
+    );
   });
   const allCleanCount = scoped.filter((t) => !t.is_hidden && !(t.status !== 'active' && isBrokenTask(t))).length;
   const pendingReviewCount = scoped.filter((t) => t.eligibility_status === 'pending' && !t.is_hidden).length;
@@ -882,6 +928,18 @@ export function AdminTaskQueue() {
         </Card>
       )}
 
+      {/* Search by Task ID, title, or URL */}
+      <div className="relative mb-3">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Cari Task ID (mis. TSK#288), judul, atau URL..."
+          className="w-full min-h-[42px] pl-10 pr-4 rounded-xl bg-white ring-1 ring-border text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+        />
+      </div>
+
       {/* Scope: separate Regular tasks from Reddit Army challenge tasks. */}
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <span className="text-[11px] uppercase tracking-wide font-bold text-muted mr-1">Tipe:</span>
@@ -976,7 +1034,7 @@ export function AdminTaskQueue() {
                   onDelete={(task) => setDeleteTarget(task)}
                   onCancelInProgress={(task) => cancelInProgressMutation.mutate(task)}
                   onRefundBrokenOrder={(task) => {
-                    if (!confirm(`Cancel order #${task.source_order_id} di Straight, kembalikan saldo penuh ke client, dan sembunyikan task ini?`)) return;
+                    if (!confirm(`Cancel order #${task.source_order_id} (${resolveTaskCode(task)}) di Straight, kembalikan saldo penuh ke client, dan sembunyikan task ini?`)) return;
                     refundBrokenOrderMutation.mutate(task);
                   }}
                 />
@@ -1283,7 +1341,10 @@ export function AdminTaskQueue() {
             <div className="p-5">
               <div className="flex items-center justify-between mb-4">
                 <div className="min-w-0">
-                  <h3 className="text-xl font-extrabold truncate">Edit Task</h3>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-xl font-extrabold truncate">Edit Task</h3>
+                    <TaskIdBadge task={editingTask} showLabel />
+                  </div>
                   <p className="text-xs text-muted truncate">{editingTask.title}</p>
                 </div>
                 <button onClick={() => setEditingTask(null)} className="p-2 -mr-2 text-muted hover:text-dark">
