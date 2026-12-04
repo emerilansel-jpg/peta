@@ -39,7 +39,7 @@ export function TaskDetail() {
   const queryClient = useQueryClient();
   const [, setUser] = React.useState<any>(null);
   const [isAdminViewer, setIsAdminViewer] = React.useState(false);
-  const [adminInspectOpen, setAdminInspectOpen] = React.useState(false);
+  const [adminInspectOpen, setAdminInspectOpen] = React.useState(true);
   const [accounts, setAccounts] = React.useState<any[]>([]);
   const [selectedAccountId, setSelectedAccountId] = React.useState('');
   const [draftComment, setDraftComment] = React.useState('');
@@ -703,25 +703,56 @@ export function TaskDetail() {
                   untuk slot yang diambil.
                 </p>
                 <p className="text-[11px] font-semibold text-amber-900">
-                  👉 Klik <b>&ldquo;Mulai Kerjakan Tugas →&rdquo;</b> di bawah untuk mengunci slot kamu — draf{slotAssetSummary.total_images > 0 ? ' beserta tombol download foto' : ''} khusus jatahmu akan langsung muncul di Step 2.
+                  👉 Klik <b>&ldquo;Mulai Kerjakan Tugas →&rdquo;</b> di bawah untuk mengunci slot kamu — 1 draf{slotAssetSummary.total_images > 0 ? ' & 1 foto yang bisa langsung di-download' : ''} khusus jatahmu akan terbuka di Step 2.
                 </p>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  {slotAssetSummary.total_drafts > 0 && (
+                    <div className="p-2.5 rounded-lg bg-white/80 ring-1 ring-amber-200 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] font-extrabold uppercase text-amber-900">📝 Jatah Draf Kamu</p>
+                        <p className="text-[11px] text-muted">1 draf review (siap copy di Step 2)</p>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 shrink-0">
+                        🔒 Terkunci
+                      </span>
+                    </div>
+                  )}
+                  {slotAssetSummary.total_images > 0 && (
+                    <div className="p-2.5 rounded-lg bg-white/80 ring-1 ring-orange-200 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] font-extrabold uppercase text-orange-900">📷 Jatah Foto Kamu</p>
+                        <p className="text-[11px] text-muted">1 foto unik (siap download di Step 2)</p>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-900 shrink-0">
+                        🔒 Terkunci
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 {isAdminViewer && task.source_order_id && (
-                  <details
-                    className="pt-2 border-t border-amber-200"
-                    onToggle={(e) => setAdminInspectOpen((e.currentTarget as HTMLDetailsElement).open)}
-                  >
-                    <summary className="cursor-pointer text-[11px] font-extrabold text-amber-900 hover:underline select-none">
-                      🔐 Inspeksi Admin: Lihat &amp; Unduh Aset Per Slot ({slotAssetSummary.total_drafts} draf · {slotAssetSummary.total_images} foto)
-                    </summary>
-                    <div className="mt-2.5">
+                  <div className="pt-2.5 border-t border-amber-200 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-extrabold text-amber-900">
+                        🔐 Inspeksi Admin: Aset Per Slot ({slotAssetSummary.total_drafts} draf · {slotAssetSummary.total_images} foto)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAdminInspectOpen((prev) => !prev)}
+                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white ring-1 ring-amber-300 text-amber-900 hover:bg-amber-100"
+                      >
+                        {adminInspectOpen ? 'Sembunyikan' : 'Tampilkan Semua Slot'}
+                      </button>
+                    </div>
+                    {adminInspectOpen && (
                       <AdminSlotAssetsPanel
                         orderId={task.source_order_id}
-                        enabled={adminInspectOpen}
+                        enabled={isAdminViewer}
                         tone="amber"
                       />
-                    </div>
-                  </details>
+                    )}
+                  </div>
                 )}
               </div>
             )}
