@@ -52,11 +52,11 @@ export function RedditLogin() {
         .single();
 
       // Army users don't belong in the Straight Ltd dashboard.
-      // Sign them out and surface a clear CTA to the PeTa login.
-      if (profile?.role === 'army') {
+      // Sign them out without leaking internal platform info.
+      if (profile?.role === 'army' || profile?.role === 'hero_army') {
         await supabase.auth.signOut();
         setArmyError(true);
-        toast.error('This account is a PeTa Army account. Use the PeTa login instead.');
+        toast.error('Invalid email or password.');
         return;
       }
 
@@ -98,13 +98,13 @@ export function RedditLogin() {
 
           {armyError && (
             <div className="mt-4 p-4 rounded-xl bg-amber-50 ring-1 ring-amber-200 text-sm">
-              <p className="font-semibold text-amber-900 mb-1">This is a PeTa Army account</p>
+              <p className="font-semibold text-amber-900 mb-1">Access restricted</p>
               <p className="text-amber-800">
-                Straight Ltd is for clients. Please log in at{' '}
-                <a href="https://www.penghasilantambahan.com/login" className="font-bold underline text-amber-900">
-                  penghasilantambahan.com/login
-                </a>
-                .
+                This portal is for Straight Ltd clients only. Contact support at{' '}
+                <a href="mailto:care@straight.ltd" className="font-bold underline text-amber-900">
+                  care@straight.ltd
+                </a>{' '}
+                if you need assistance.
               </p>
             </div>
           )}

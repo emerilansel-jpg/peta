@@ -39,6 +39,39 @@ function generateToken(): string {
   return token;
 }
 
+// ---- Anti-abuse layers -------------------------------------------------
+// Legit traffic is a handful of resets per day. Anything beyond these caps is
+// treated as a Fonnte-quota drain attempt and silently answered with the same
+// generic "ok" payload so the attacker learns nothing.
+
+const GLOBAL_HOURLY_CAP = 25; // reset links sent platform-wide per hour
+const PER_IP_WINDOW_MS = 10 * 60 * 1000;
+const PER_IP_MAX = 5; // requests per IP per 10 min (best-effort, per isolate)
+
+// In-memory per-IP bucket; resets per isolate — the DB global cap below is
+// the authoritative layer, this just blunts bursts cheaply.
+const ipHits = new Map<string, { count: number; windowStart: number }>();
+
+function clientIp(req: Request): string {
+  return (
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('cf-connecting-ip') ||
+    'unknown'
+  );
+}
+
+function ipThrottled(req: Request): boolean {
+  const ip = clientIp(req);
+  const now = Date.now();
+  const entry = ipHits.get(ip);
+  if (!entry || now - entry.windowStart > PER_IP_WINDOW_MS) {
+    ipHits.set(ip, { count: 1, windowStart: now });
+    return false;
+  }
+  entry.count++;
+  return entry.count > PER_IP_MAX;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -49,18 +82,25 @@ Deno.serve(async (req: Request) => {
       return json({ error: 'whatsapp_required' }, 400);
     }
 
-    const defaultOrigin = 'https://penghasilantambahan.com';
+    // Canonical host uses www: registrar apex forwarding drops query params on 302.
+    // ponytail: upgrade to apex URL only if registrar forwarding preserves full request URI.
+    const defaultOrigin = 'https://www.penghasilantambahan.com';
     const ALLOWED_ORIGINS = [
+      'https://www.penghasilantambahan.com',
       'https://penghasilantambahan.com',
       'https://staging.penghasilantambahan.com',
+      'https://www.straight.ltd',
       'https://straight.ltd',
     ];
     let origin = defaultOrigin;
     if (base_url && typeof base_url === 'string') {
       try {
         const parsed = new URL(base_url);
-        if (ALLOWED_ORIGINS.includes(parsed.origin.toLowerCase())) {
-          origin = parsed.origin.toLowerCase();
+        const lowerOrigin = parsed.origin.toLowerCase();
+        if (ALLOWED_ORIGINS.includes(lowerOrigin)) {
+          if (lowerOrigin === 'https://penghasilantambahan.com') origin = 'https://www.penghasilantambahan.com';
+          else if (lowerOrigin === 'https://straight.ltd') origin = 'https://www.straight.ltd';
+          else origin = lowerOrigin;
         }
       } catch {
         origin = defaultOrigin;
@@ -72,10 +112,39 @@ Deno.serve(async (req: Request) => {
       return json({ error: 'invalid_phone' }, 400);
     }
 
+    const genericOk = json({ ok: true, message: 'Jika nomor terdaftar, link reset akan dikirim via WhatsApp.' });
+
+    // Layer 1: per-IP burst throttle (best-effort).
+    if (ipThrottled(req)) return genericOk;
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!supabaseUrl || !serviceRoleKey) {
       return json({ error: 'supabase_not_configured' }, 500);
+    }
+
+    // Layer 2: global hourly cap on WA reset links sent (authoritative).
+    try {
+      const countRes = await fetch(
+        `${supabaseUrl}/rest/v1/password_reset_tokens?method=eq.whatsapp&created_at=gte.${encodeURIComponent(new Date(Date.now() - 60 * 60 * 1000).toISOString())}&select=id`,
+        {
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            Prefer: 'count=exact',
+            Range: '0-0',
+          },
+        }
+      );
+      if (countRes.ok) {
+        const total = parseInt(countRes.headers.get('content-range')?.split('/')[1] || '0', 10);
+        if (total >= GLOBAL_HOURLY_CAP) {
+          console.warn('WA reset hourly cap hit:', total);
+          return genericOk;
+        }
+      }
+    } catch {
+      // Count failure should never block a legit reset.
     }
 
     // 1. Look up user by whatsapp number

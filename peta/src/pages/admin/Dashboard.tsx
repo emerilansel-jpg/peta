@@ -23,7 +23,7 @@ export function AdminDashboard() {
     queryKey: ['adminStats'],
     queryFn: async () => {
       const [users, accounts, tasks, pending, payouts, approved, rejected, totalPayouts, recentSignups, platformStats] = await Promise.all([
-        supabase.from('users').select('id', { count: 'exact', head: true }).eq('role', 'army'),
+        supabase.from('users').select('id', { count: 'exact', head: true }).in('role', ['army', 'hero_army']),
         supabase.from('reddit_accounts').select('id', { count: 'exact', head: true }),
         supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('status', 'active'),
         supabase.from('task_assignments').select('id', { count: 'exact', head: true }).eq('status', 'submitted'),
@@ -33,7 +33,7 @@ export function AdminDashboard() {
         supabase.from('payouts').select('amount').eq('status', 'paid'),
         supabase.from('users').select('id', { count: 'exact', head: true })
           .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString())
-          .eq('role', 'army'),
+          .in('role', ['army', 'hero_army']),
         supabase.from('task_assignments').select('id, tasks!inner(task_category, target_url)')
           .not('tasks.task_category', 'is', null),
       ]);

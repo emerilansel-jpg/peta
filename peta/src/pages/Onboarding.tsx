@@ -173,14 +173,20 @@ export function Onboarding() {
       return;
     }
     if (!completedSteps.includes(3)) {
-      const ok = await safeClaim('warp');
-      if (ok) {
+      if (!foundingFull) {
+        const ok = await safeClaim('warp');
+        if (ok) {
+          markStepComplete(3);
+          celebrate();
+          toast.success('+Rp15.000 masuk saldo! Total bonus Rp50.000 ✨');
+        } else {
+          toast.error('Gagal klaim bonus WARP. Silakan coba lagi.');
+          return;
+        }
+      } else {
         markStepComplete(3);
         celebrate();
-        toast.success('+Rp15.000 masuk saldo! Total bonus Rp50.000 ✨');
-      } else {
-        toast.error('Gagal klaim bonus WARP. Silakan coba lagi.');
-        return;
+        toast.success('Setup WARP selesai! 👍');
       }
     }
     setCurrentStep(4);
@@ -236,7 +242,7 @@ export function Onboarding() {
     {
       number: 2,
       title: '💰 Saldo kamu',
-      balance: 'Rp35.000',
+      balance: foundingFull ? 'Rp10.000' : 'Rp35.000',
       bonus: '+Rp10.000 dari step ini',
       emoji: '💬',
       heading: 'Gabung Grup WhatsApp',
@@ -254,8 +260,8 @@ export function Onboarding() {
     {
       number: 3,
       title: '💰 Saldo kamu',
-      balance: 'Rp50.000',
-      bonus: '+Rp15.000 dari step ini',
+      balance: foundingFull ? 'Rp10.000' : 'Rp50.000',
+      bonus: foundingFull ? 'Setup device' : '+Rp15.000 dari step ini',
       emoji: '🔒',
       heading: 'Pasang Cloudflare WARP',
       subheading: 'Step 3 dari 4',
@@ -272,13 +278,13 @@ export function Onboarding() {
     {
       number: 4,
       title: '💰 Saldo kamu',
-      balance: 'Rp50.000',
+      balance: foundingFull ? 'Rp10.000' : 'Rp50.000',
       bonus: 'Unlimited',
       emoji: '🎯',
       heading: 'Siap Mulai Earn!',
       subheading: 'Step 4 dari 4',
       description: foundingFull
-        ? 'Selamat! Kamu sudah selesai setup akun PeTa.\n\nTask baru (Google Preferred Source, Forum, YouTube) siap kamu kerjakan.\n\nPantau notif di grup WhatsApp biar dapat duluan. Dan bagikan link referral kamu → tiap teman = +Rp20.000 langsung masuk saldo kamu.'
+        ? 'Selamat! Kamu sudah selesai setup akun PeTa.\n\nSaldo bonus gabung grup WA Rp10.000 sudah masuk, dan task baru siap kamu kerjakan.\n\nPantau notif di grup WhatsApp biar dapat slot task duluan. Dan bagikan link referral kamu → tiap teman = +Rp20.000 langsung masuk saldo kamu.'
         : 'Selamat! Kamu sudah selesai setup dan saldo bonus Rp50.000 sudah masuk.\n\nTask baru (Google Preferred Source, Forum, YouTube) siap kamu kerjakan.\n\nPantau notif di grup WhatsApp biar dapat duluan. Sementara nunggu, ajak teman → tiap teman = +Rp20.000.',
       buttonText: '🚀 Mulai Earning Sekarang!',
       hint: 'Kamu siap! Notif task masuk via WhatsApp.',
@@ -315,8 +321,7 @@ export function Onboarding() {
       {/* Current Step */}
       {foundingFull && (
         <div className="mb-4 p-3 bg-amber-50 ring-1 ring-amber-300 rounded-lg text-xs text-amber-900 leading-relaxed">
-          <b>Bonus founding sudah penuh.</b> Slot ke-101+ tidak mendapat bonus Rp50.000 — tapi task tetap dibayar
-          Rp5.000–Rp20.000 per komen, cair ke e-wallet.
+          <b>Bonus founding 100 member pertama sudah penuh.</b> Kamu tetap dapat <b>bonus gabung grup WhatsApp Rp10.000</b> & langsung mulai kerjain task dibayar per tugas, cair ke e-wallet.
         </div>
       )}
       <Card className="mb-8">

@@ -14,6 +14,8 @@ type Member = {
   email: string;
   full_name: string | null;
   whatsapp: string | null;
+  role?: string;
+  role_title?: string | null;
   is_active: boolean;
   created_at: string;
   reddit_accounts?: { username: string; karma: number; level: number; is_active?: boolean }[];
@@ -36,7 +38,7 @@ export function AdminTeam() {
       const { data } = await supabase
         .from('users')
         .select('*, reddit_accounts(username, karma, level, is_active)')
-        .eq('role', 'army')
+        .in('role', ['army', 'hero_army'])
         .order('created_at', { ascending: false });
       return (data as Member[]) || [];
     },
@@ -48,7 +50,8 @@ export function AdminTeam() {
     return users.filter((u) =>
       (u.full_name || '').toLowerCase().includes(q) ||
       (u.email || '').toLowerCase().includes(q) ||
-      (u.whatsapp || '').includes(q)
+      (u.whatsapp || '').includes(q) ||
+      (u.role_title || '').toLowerCase().includes(q)
     );
   }, [users, searchQuery]);
 
@@ -123,7 +126,16 @@ export function AdminTeam() {
                   const acc = u.reddit_accounts?.find((a) => a.is_active !== false) || u.reddit_accounts?.[0];
                   return (
                     <tr key={u.id} className="border-b border-border last:border-0 hover:bg-light">
-                      <td className="px-2 py-3 font-semibold">{u.full_name || u.email.split('@')[0]}</td>
+                      <td className="px-2 py-3 font-semibold">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>{u.full_name || u.email.split('@')[0]}</span>
+                          {(u.role_title === 'Hero Army' || u.role === 'hero_army') && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700">
+                              🎖️ Hero Army
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td className="px-2 py-3 text-muted">{u.email}</td>
                       <td className="px-2 py-3">
                         {u.whatsapp ? (
@@ -188,7 +200,14 @@ function MemberCard({ member, onEdit, onRefetch }: { member: Member; onEdit: () 
     <Card padding="sm">
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
-          <p className="font-bold truncate">{member.full_name || member.email.split('@')[0]}</p>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <p className="font-bold truncate">{member.full_name || member.email.split('@')[0]}</p>
+            {(member.role_title === 'Hero Army' || member.role === 'hero_army') && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700">
+                🎖️ Hero Army
+              </span>
+            )}
+          </div>
           <p className="text-xs text-muted truncate">{member.email}</p>
           {member.whatsapp && (
             <a

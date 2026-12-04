@@ -25,6 +25,39 @@ const CORS_HEADERS = {
 const CODE_TTL_MINUTES = 10;
 const RESEND_COOLDOWN_SECONDS = 45;
 
+// ---- Anti-abuse layers -------------------------------------------------
+// Legit OTP requests are a few per day. Caps below treat higher volume as a
+// Fonnte-quota drain attempt and answer with the same generic { ok: true }
+// payload — the attacker learns nothing, the quota survives.
+
+const GLOBAL_HOURLY_CAP = 40; // OTPs stored platform-wide per hour
+const PER_IP_WINDOW_MS = 10 * 60 * 1000;
+const PER_IP_MAX = 5; // requests per IP per 10 min (best-effort, per isolate)
+
+// In-memory per-IP bucket; resets per isolate — the DB global cap below is
+// the authoritative layer, this just blunts bursts cheaply.
+const ipHits = new Map<string, { count: number; windowStart: number }>();
+
+function clientIp(req: Request): string {
+  return (
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('cf-connecting-ip') ||
+    'unknown'
+  );
+}
+
+function ipThrottled(req: Request): boolean {
+  const ip = clientIp(req);
+  const now = Date.now();
+  const entry = ipHits.get(ip);
+  if (!entry || now - entry.windowStart > PER_IP_WINDOW_MS) {
+    ipHits.set(ip, { count: 1, windowStart: now });
+    return false;
+  }
+  entry.count++;
+  return entry.count > PER_IP_MAX;
+}
+
 function normalizeWa(input: string): string {
   const d = (input || '').replace(/\D/g, '');
   if (d.startsWith('62')) return d;
@@ -60,11 +93,28 @@ serve(async (req: Request) => {
     // Generic success even on bad input — never leak registration status.
     if (!wa || wa.length < 8) return json({ ok: true });
 
+    // Layer 1: per-IP burst throttle (best-effort).
+    if (ipThrottled(req)) return json({ ok: true });
+
     // @ts-ignore - Deno env API
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     // @ts-ignore - Deno env API
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     const supabase = createClient(supabaseUrl, serviceKey);
+
+    // Layer 2: global hourly cap on OTP codes stored (authoritative).
+    try {
+      const { count } = await supabase
+        .from('wa_password_reset')
+        .select('*', { count: 'exact', head: true })
+        .gte('created_at', new Date(Date.now() - 60 * 60 * 1000).toISOString());
+      if (typeof count === 'number' && count >= GLOBAL_HOURLY_CAP) {
+        console.warn('WA OTP hourly cap hit:', count);
+        return json({ ok: true });
+      }
+    } catch {
+      // Count failure should never block a legit reset.
+    }
 
     const { data: userId, error: resolveErr } = await supabase.rpc('get_user_id_by_whatsapp', {
       p_whatsapp: wa,

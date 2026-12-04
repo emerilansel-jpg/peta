@@ -102,18 +102,26 @@ Deno.serve(async (req: Request) => {
     }
 
     const isStraight = product === 'straight';
-    const defaultOrigin = isStraight ? 'https://straight.ltd' : 'https://penghasilantambahan.com';
+    // Canonical host uses www: registrar apex forwarding drops query params on 302.
+    // ponytail: upgrade to apex URL only if registrar forwarding preserves full request URI.
+    const defaultOrigin = isStraight ? 'https://www.straight.ltd' : 'https://www.penghasilantambahan.com';
     const ALLOWED_ORIGINS = [
+      'https://www.penghasilantambahan.com',
       'https://penghasilantambahan.com',
       'https://staging.penghasilantambahan.com',
+      'https://www.straight.ltd',
       'https://straight.ltd',
     ];
     let origin = defaultOrigin;
     if (base_url && typeof base_url === 'string') {
       try {
         const parsed = new URL(base_url);
-        if (ALLOWED_ORIGINS.includes(parsed.origin.toLowerCase())) {
-          origin = parsed.origin.toLowerCase();
+        const lowerOrigin = parsed.origin.toLowerCase();
+        if (ALLOWED_ORIGINS.includes(lowerOrigin)) {
+          // Normalize apex to www to prevent registrar drop of ?token=
+          if (lowerOrigin === 'https://penghasilantambahan.com') origin = 'https://www.penghasilantambahan.com';
+          else if (lowerOrigin === 'https://straight.ltd') origin = 'https://www.straight.ltd';
+          else origin = lowerOrigin;
         }
       } catch {
         origin = defaultOrigin;

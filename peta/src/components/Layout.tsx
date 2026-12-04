@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { LogOut, Home, Wallet, User as UserIcon, Menu, X, BarChart3, Users, ListChecks, ClipboardCheck, Coins, Link as LinkIcon, ShieldCheck, Megaphone, Inbox, Key, Radio, Trophy, Bell, Video, TrendingUp } from 'lucide-react';
 import { getMyPendingAssignments } from '../lib/api';
+import { ArmyNotifications } from './ArmyNotifications';
 import { supabase } from '../lib/supabase';
 
 // Active broadcast indicator — admins often kick off a long blast (60+ recipients
@@ -297,6 +298,7 @@ export function Layout({ children, userRole = 'army' }: LayoutProps) {
                 <ShieldCheck size={18} /> Admin
               </Link>
             )}
+            <ArmyNotifications />
             <button
               onClick={handleLogout}
               className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-muted hover:bg-light"
@@ -305,6 +307,7 @@ export function Layout({ children, userRole = 'army' }: LayoutProps) {
             </button>
           </div>
           <div className="md:hidden flex items-center gap-1">
+            <ArmyNotifications />
             {isAdminUser && (
               <Link
                 to="/admin"

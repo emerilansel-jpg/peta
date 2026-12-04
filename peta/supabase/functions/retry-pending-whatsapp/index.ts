@@ -17,9 +17,43 @@ function json(body: unknown, status = 200) {
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 
+// Caller must be: service-role key (dashboard cron / pg_net), the shared
+// WA_RETRY_SECRET (optional, for external schedulers), or a logged-in admin
+// user JWT (supabase.functions.invoke sends the session token automatically).
+async function isAuthorized(req: Request): Promise<boolean> {
+  const bearer = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!bearer) return false;
+  if (SUPABASE_SERVICE_ROLE_KEY && bearer === SUPABASE_SERVICE_ROLE_KEY) return true;
+  const cronSecret = Deno.env.get('WA_RETRY_SECRET');
+  if (cronSecret && bearer === cronSecret) return true;
+
+  // Validate as a user JWT, then confirm the user is an admin.
+  try {
+    const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { Authorization: `Bearer ${bearer}`, apikey: SUPABASE_SERVICE_ROLE_KEY },
+    });
+    if (!userRes.ok) return false;
+    const user = await userRes.json();
+    const uid = user?.id;
+    if (!uid) return false;
+    const roleRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/users?select=role&is_active=eq.true&id=eq.${uid}&limit=1`,
+      {
+        headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` },
+      }
+    );
+    if (!roleRes.ok) return false;
+    const rows = await roleRes.json();
+    return Array.isArray(rows) && rows[0]?.role === 'admin';
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  if (!(await isAuthorized(req))) return json({ error: 'unauthorized' }, 403);
 
   try {
     const { olderThanMinutes = 1, limit = 100 } = await req.json().catch(() => ({}));
