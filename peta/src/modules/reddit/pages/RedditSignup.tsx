@@ -54,7 +54,7 @@ export function RedditSignup() {
 
   const pwdScore = (() => {
     if (!password) return { score: 0, label: '', color: 'bg-slate-200' };
-    if (password.length < 6) return { score: 1, label: 'Weak', color: 'bg-rose-500' };
+    if (password.length < 8) return { score: 1, label: 'Too short', color: 'bg-rose-500' };
     if (password.length < 10) return { score: 2, label: 'OK', color: 'bg-amber-500' };
     if (/[A-Z]/.test(password) && /[0-9]/.test(password)) return { score: 4, label: 'Strong', color: 'bg-emerald-500' };
     return { score: 3, label: 'Decent', color: 'bg-amber-500' };
@@ -93,6 +93,10 @@ export function RedditSignup() {
 
       if (error) throw error;
       if (!data.user) throw new Error('Signup failed. Please try again.');
+      if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        toast.error('This email is already registered. Please sign in or reset your password.');
+        return;
+      }
 
       toast.success('Account created! Welcome aboard.');
 

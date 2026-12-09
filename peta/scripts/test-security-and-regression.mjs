@@ -941,6 +941,31 @@ console.log('\n[40/40] Verifying cancel_expired_assignments capability & guard a
   console.log('  ✓ cancel_expired_assignments capability & guard alignment verified.');
 }
 
+console.log('\n[41/41] Verifying duplicate-signup identities=[] guard and 8-char min password alignment...');
+{
+  const registerSrc = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'Register.tsx'), 'utf8');
+  const resetPwdSrc = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'ResetPassword.tsx'), 'utf8');
+  const redditSignupSrc = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'reddit', 'pages', 'RedditSignup.tsx'), 'utf8');
+
+  assert.ok(
+    registerSrc.includes('Array.isArray(data.user.identities) && data.user.identities.length === 0') &&
+    registerSrc.includes('password.length < 8') &&
+    !registerSrc.includes('password.length < 6'),
+    'Register.tsx must detect obfuscated duplicate email signups (identities.length === 0) and enforce 8-char password minimum'
+  );
+  assert.ok(
+    resetPwdSrc.includes('password.length < 8') &&
+    !resetPwdSrc.includes('password.length < 6'),
+    'ResetPassword.tsx must enforce 8-char minimum password matching Supabase Auth policy'
+  );
+  assert.ok(
+    redditSignupSrc.includes('Array.isArray(data.user.identities) && data.user.identities.length === 0') &&
+    redditSignupSrc.includes('password.length < 8'),
+    'RedditSignup.tsx must reject obfuscated duplicate email signups before success toast'
+  );
+  console.log('  ✓ Duplicate-signup identities=[] guard and 8-char min password alignment verified.');
+}
+
 											console.log('===================================================');
 										console.log('ALL SECURITY AND QA REGRESSION CHECKS PASSED (100%)');
 										console.log('===================================================');

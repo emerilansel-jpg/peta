@@ -82,8 +82,8 @@ export function Register() {
 
   const pwdScore = React.useMemo(() => {
     if (!password) return { score: 0, label: '', color: 'bg-gray-200' };
-    if (password.length < 6) return { score: 1, label: 'Lemah', color: 'bg-danger' };
-    if (password.length < 8) return { score: 2, label: 'Sedang', color: 'bg-warning' };
+    if (password.length < 8) return { score: 1, label: 'Terlalu pendek', color: 'bg-danger' };
+    if (password.length < 10) return { score: 2, label: 'Sedang', color: 'bg-warning' };
     if (/[A-Z]/.test(password) && /[0-9]/.test(password)) return { score: 4, label: 'Kuat', color: 'bg-success' };
     return { score: 3, label: 'Lumayan', color: 'bg-warning' };
   }, [password]);
@@ -94,11 +94,21 @@ export function Register() {
       toast.error('Isi nama kamu dulu ya');
       return;
     }
-    if (password.length < 6) {
-      toast.error('Password minimal 6 karakter ya.');
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !normalizedEmail.includes('@')) {
+      toast.error('Format email tidak valid');
       return;
     }
-    const cleanedWa = whatsapp.replace(/\D/g, '').replace(/^0/, '62');
+    if (password.length < 8) {
+      toast.error('Password minimal 8 karakter ya.');
+      return;
+    }
+    const digits = whatsapp.replace(/\D/g, '');
+    const cleanedWa = digits.startsWith('0')
+      ? `62${digits.slice(1)}`
+      : digits.startsWith('8')
+        ? `62${digits}`
+        : digits;
     if (cleanedWa.length < 9) {
       toast.error('Nomor WhatsApp tidak valid');
       return;
@@ -142,12 +152,20 @@ export function Register() {
       meta.reactivation_opt_in = String(optInReactivation);
 
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: normalizedEmail,
         password,
         options: { data: meta },
       });
       if (error) throw error;
       if (!data.user) throw new Error('Registrasi gagal — coba lagi');
+
+      // When email confirmation is enabled on the auth server (mailer_autoconfirm=false),
+      // GoTrue obfuscates duplicate signups by returning HTTP 200 with user.identities=[]
+      // and session=null instead of raising "User already registered".
+      if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        toast.error('Email ini sudah terdaftar di PeTa. Silakan login atau klik "Lupa password?" jika lupa sandinya.');
+        return;
+      }
 
       recordLoginEvent('signup').catch(() => {});
 
@@ -161,23 +179,32 @@ export function Register() {
       if (data.session) {
         toast.success(successMsg);
         // Send welcome email in background; don't block navigation on failure.
-        sendWelcomeEmail(email, fullName.trim()).catch(() => {});
+        sendWelcomeEmail(normalizedEmail, fullName.trim()).catch(() => {});
         navigate('/onboarding');
       } else {
-        const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
+        const { error: signInErr } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
         if (signInErr) {
           toast.success('Akun siap! Login sekali ya, terus langsung onboarding.');
           navigate('/login');
         } else {
           toast.success(successMsg);
-          sendWelcomeEmail(email, fullName.trim()).catch(() => {});
+          sendWelcomeEmail(normalizedEmail, fullName.trim()).catch(() => {});
           navigate('/onboarding');
         }
       }
     } catch (error: any) {
       const msg = error?.message || 'Registrasi gagal';
       if (/already registered|already exists/i.test(msg)) {
-        toast.error('Email sudah terdaftar. Coba login aja.');
+        toast.error('Email sudah terdaftar. Silakan login atau pakai "Lupa password?".');
+      } else if (/password.*at least|weak_password|minimum.*8/i.test(msg)) {
+        toast.error('Password minimal 8 karakter ya.');
+      } else if (/invalid.*email/i.test(msg)) {
+        toast.error('Format email tidak valid. Cek lagi ya.');
+      } else if (/rate limit|too many/i.test(msg)) {
+        toast.error('Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi ya.');
       } else if (/database error|saving new user/i.test(msg)) {
         // Race condition: someone took the WA number between our pre-check
         // and the auth signup. Surface the same friendly message.
@@ -306,7 +333,7 @@ export function Register() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full min-h-[48px] px-4 py-3 pr-12 text-base bg-light border-2 border-transparent rounded-xl focus:outline-none focus:border-primary focus:bg-white transition-all"
-                  placeholder="Minimal 6 karakter"
+                  placeholder="Minimal 8 karakter"
                   required
                 />
                 <button
@@ -332,8 +359,8 @@ export function Register() {
                   </div>
                   <p className="text-xs text-muted">
                     {pwdScore.label && <span className="font-semibold text-dark">{pwdScore.label}.</span>}{' '}
-                    {password.length < 6 && 'Tambah lagi sampai min 6 karakter.'}
-                    {password.length >= 6 && pwdScore.score < 4 && 'Tip: kombinasikan huruf BESAR + angka biar lebih kuat.'}
+                    {password.length < 8 && 'Tambah lagi sampai min 8 karakter.'}
+                    {password.length >= 8 && pwdScore.score < 4 && 'Tip: kombinasikan huruf BESAR + angka biar lebih kuat.'}
                     {pwdScore.score === 4 && '✅ Password kuat!'}
                   </p>
                 </div>

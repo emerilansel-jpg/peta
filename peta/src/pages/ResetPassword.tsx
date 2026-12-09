@@ -28,16 +28,16 @@ export function ResetPassword() {
 
   const pwdScore = React.useMemo(() => {
     if (!password) return { score: 0, label: '', color: 'bg-gray-200' };
-    if (password.length < 6) return { score: 1, label: 'Lemah', color: 'bg-danger' };
-    if (password.length < 8) return { score: 2, label: 'Sedang', color: 'bg-warning' };
+    if (password.length < 8) return { score: 1, label: 'Terlalu pendek', color: 'bg-danger' };
+    if (password.length < 10) return { score: 2, label: 'Sedang', color: 'bg-warning' };
     if (/[A-Z]/.test(password) && /[0-9]/.test(password)) return { score: 4, label: 'Kuat', color: 'bg-success' };
     return { score: 3, label: 'Lumayan', color: 'bg-warning' };
   }, [password]);
 
   const handleWaReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      toast.error('Password minimal 6 karakter ya.');
+    if (password.length < 8) {
+      toast.error('Password minimal 8 karakter ya.');
       return;
     }
     if (password !== confirmPassword) {
@@ -62,6 +62,8 @@ export function ResetPassword() {
       const msg = error?.message || 'Gagal ubah password';
       if (/same password/i.test(msg)) {
         toast.error('Password baru tidak boleh sama dengan password lama.');
+      } else if (/password.*at least|weak_password|minimum.*8/i.test(msg)) {
+        toast.error('Password minimal 8 karakter ya.');
       } else if (/expired|invalid|token/i.test(msg)) {
         setError('Link reset expired atau tidak valid. Minta link baru ya.');
       } else {
@@ -74,8 +76,8 @@ export function ResetPassword() {
 
   const handleEmailReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      toast.error('Password minimal 6 karakter ya.');
+    if (password.length < 8) {
+      toast.error('Password minimal 8 karakter ya.');
       return;
     }
     if (password !== confirmPassword) {
@@ -92,6 +94,8 @@ export function ResetPassword() {
       const msg = error?.message || 'Gagal ubah password';
       if (/same password/i.test(msg)) {
         toast.error('Password baru tidak boleh sama dengan password lama.');
+      } else if (/password.*at least|weak_password|minimum.*8/i.test(msg)) {
+        toast.error('Password minimal 8 karakter ya.');
       } else if (/expired|invalid|token/i.test(msg)) {
         setError('Link reset expired atau tidak valid. Minta link baru ya.');
       } else {
@@ -160,8 +164,8 @@ export function ResetPassword() {
               <h2 className="text-xl sm:text-2xl font-extrabold text-dark mb-1">Buat password baru</h2>
               <p className="text-sm text-muted mb-6">
                 {isWaReset
-                  ? 'Reset via WhatsApp. Password minimal 6 karakter.'
-                  : 'Password minimal 6 karakter. Kombinasi huruf besar + angka = lebih aman.'}
+                  ? 'Reset via WhatsApp. Password minimal 8 karakter.'
+                  : 'Password minimal 8 karakter. Kombinasi huruf besar + angka = lebih aman.'}
               </p>
 
               <form onSubmit={handleSubmit} className="space-y-4">
@@ -176,7 +180,7 @@ export function ResetPassword() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="w-full min-h-[48px] px-4 py-3 pr-12 text-base bg-light border-2 border-transparent rounded-xl focus:outline-none focus:border-primary focus:bg-white transition-all"
-                      placeholder="Minimal 6 karakter"
+                      placeholder="Minimal 8 karakter"
                       required
                       disabled={loading}
                     />
@@ -203,8 +207,8 @@ export function ResetPassword() {
                       </div>
                       <p className="text-xs text-muted">
                         {pwdScore.label && <span className="font-semibold text-dark">{pwdScore.label}.</span>}{' '}
-                        {password.length < 6 && 'Tambah lagi sampai min 6 karakter.'}
-                        {password.length >= 6 && pwdScore.score < 4 && 'Tip: kombinasikan huruf BESAR + angka biar lebih kuat.'}
+                        {password.length < 8 && 'Tambah lagi sampai min 8 karakter.'}
+                        {password.length >= 8 && pwdScore.score < 4 && 'Tip: kombinasikan huruf BESAR + angka biar lebih kuat.'}
                         {pwdScore.score === 4 && '✅ Password kuat!'}
                       </p>
                     </div>
