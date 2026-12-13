@@ -2658,3 +2658,62 @@ export async function getOrderCancellationPreview(orderId: number): Promise<{
   }
   return data;
 }
+
+// ============================================================
+// USER MCP ACCESS TOKENS (PAT)
+// ============================================================
+
+export type McpTokenScope = 'read_only' | 'full_access';
+
+export interface StraightMcpToken {
+  id: string;
+  name: string;
+  token_prefix: string;
+  scope: McpTokenScope;
+  is_revoked: boolean;
+  revoked_at: string | null;
+  expires_at: string | null;
+  last_used_at: string | null;
+  use_count: number;
+  created_at: string;
+}
+
+export interface CreatedStraightMcpToken {
+  id: string;
+  name: string;
+  scope: McpTokenScope;
+  token_prefix: string;
+  expires_at: string | null;
+  created_at: string;
+  raw_token: string;
+}
+
+export async function listMyMcpTokens(): Promise<StraightMcpToken[]> {
+  const { data, error } = await supabase.rpc('list_my_straight_mcp_tokens');
+  if (error) throw new Error(error.message || 'Failed to load MCP tokens');
+  return (data || []) as StraightMcpToken[];
+}
+
+export async function createMyMcpToken(input: {
+  name: string;
+  scope: McpTokenScope;
+  expiresDays?: number | null;
+}): Promise<CreatedStraightMcpToken> {
+  const { data, error } = await supabase.rpc('create_straight_mcp_token', {
+    p_name: input.name.trim(),
+    p_scope: input.scope,
+    p_expires_days: input.expiresDays ?? null,
+  });
+  if (error) throw new Error(error.message || 'Failed to create MCP token');
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.raw_token) throw new Error('Token creation returned empty secret');
+  return row as CreatedStraightMcpToken;
+}
+
+export async function revokeMyMcpToken(tokenId: string): Promise<{ ok: boolean; id: string }> {
+  const { data, error } = await supabase.rpc('revoke_my_straight_mcp_token', {
+    p_token_id: tokenId,
+  });
+  if (error) throw new Error(error.message || 'Failed to revoke MCP token');
+  return data as { ok: boolean; id: string };
+}

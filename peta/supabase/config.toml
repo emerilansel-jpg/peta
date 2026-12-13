@@ -15,3 +15,6 @@ verify_jwt = true
 
 [functions.rank-forum-pages]
 verify_jwt = true
+
+[functions.straight-mcp]
+verify_jwt = false

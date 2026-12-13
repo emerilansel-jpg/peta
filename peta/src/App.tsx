@@ -40,6 +40,7 @@ import { RedditFeatureRequests } from './modules/reddit/pages/RedditFeatureReque
 import { RankingForumPage } from './modules/reddit/pages/RankingForumPage';
 import { WaitlistPage } from './modules/reddit/pages/WaitlistPage';
 import { AiVisibilityPage } from './modules/reddit/pages/AiVisibilityPage';
+import { McpConnectPage } from './modules/reddit/pages/McpConnectPage';
 import { TermsPage } from './modules/reddit/pages/TermsPage';
 import { PrivacyPage } from './modules/reddit/pages/PrivacyPage';
 import { RefundsPage } from './modules/reddit/pages/RefundsPage';
@@ -175,6 +176,7 @@ function App() {
           <Route path="/feature-requests" element={<StraightOnly><RequireAuth loginPath="/login"><RedditFeatureRequests /></RequireAuth></StraightOnly>} />
           <Route path="/ranking-forum" element={<StraightOnly><RequireAuth loginPath="/login"><RankingForumPage /></RequireAuth></StraightOnly>} />
           <Route path="/ai-visibility" element={<StraightOnly><RequireAuth loginPath="/login"><AiVisibilityPage /></RequireAuth></StraightOnly>} />
+          <Route path="/mcp" element={<StraightOnly><RequireAuth loginPath="/login"><McpConnectPage /></RequireAuth></StraightOnly>} />
           <Route path="/terms" element={<HostRoute straight={<TermsPage />} peta={<Terms />} />} />
           <Route path="/privacy" element={<HostRoute straight={<PrivacyPage />} peta={<Privacy />} />} />
           <Route path="/refunds" element={<StraightOnly><RefundsPage /></StraightOnly>} />
@@ -215,6 +217,7 @@ function App() {
           <Route path="/reddit/feature-requests" element={<LegacyRedditRedirect fallback={<RequireAuth loginPath="/reddit/login"><RedditFeatureRequests /></RequireAuth>} />} />
           <Route path="/reddit/ranking-forum" element={<LegacyRedditRedirect fallback={<RequireAuth loginPath="/reddit/login"><RankingForumPage /></RequireAuth>} />} />
           <Route path="/reddit/ai-visibility" element={<LegacyRedditRedirect fallback={<RequireAuth loginPath="/reddit/login"><AiVisibilityPage /></RequireAuth>} />} />
+          <Route path="/reddit/mcp" element={<LegacyRedditRedirect fallback={<RequireAuth loginPath="/reddit/login"><McpConnectPage /></RequireAuth>} />} />
           <Route path="/reddit/terms" element={<LegacyRedditRedirect fallback={<TermsPage />} />} />
           <Route path="/reddit/privacy" element={<LegacyRedditRedirect fallback={<PrivacyPage />} />} />
           <Route path="/reddit/refunds" element={<LegacyRedditRedirect fallback={<RefundsPage />} />} />

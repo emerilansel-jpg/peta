@@ -2,7 +2,7 @@ import { spath } from '../lib/path';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { LayoutDashboard, ShoppingCart, Wallet, Clock, LogOut, Shield, Menu, X, Star, Sparkles, ExternalLink, Lightbulb, Search, Eye } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, Wallet, Clock, LogOut, Shield, Menu, X, Star, Sparkles, ExternalLink, Lightbulb, Search, Eye, Plug } from 'lucide-react';
 import { Link as RouterLink } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useRedditCredits } from '../hooks/useRedditCredits';
@@ -142,6 +142,7 @@ export function RedditLayout({ children, showAdminLink = false }: RedditLayoutPr
     { href: spath('/topup'), label: 'Top up', icon: Wallet, badge: 0 },
     { href: spath('/reviews'), label: 'Reviews · Earn $25', icon: Star, badge: reviewableOrders.length },
     { href: spath('/feature-requests'), label: 'Roadmap', icon: Lightbulb, badge: 0 },
+    { href: spath('/mcp'), label: 'MCP & API', icon: Plug, badge: 0 },
   ];
 
   if (isAdmin && showAdminLink) {
