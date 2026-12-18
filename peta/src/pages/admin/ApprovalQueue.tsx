@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { Check, X, ExternalLink, Clock, ImageIcon, Undo2, Search } from 'lucide-react';
+import { Check, X, ExternalLink, Clock, ImageIcon, Undo2, Search, Filter } from 'lucide-react';
 import { Layout } from '../../components/Layout';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
@@ -10,7 +11,7 @@ import { TaskIdBadge } from '../../components/TaskIdBadge';
 import { supabase } from '../../lib/supabase';
 import { adminApproveAssignment, adminRejectAssignment, adminRevertAssignment, adminRepairAssignmentUserId, sendTaskApprovedEmail, sendPetaEmail, adminReviewAssignmentVisibility, getReviewImagesByAssignmentIds } from '../../lib/api';
 import { toast } from '../../components/Toast';
-import { matchesTaskCodeQuery } from '../../lib/taskCode';
+import { matchesTaskCodeQuery, matchesUuidQuery, normalizeTaskSearchQuery, resolveTaskCode } from '../../lib/taskCode';
 
 // ─── Multi-proof helpers (proof_media jsonb, additive to legacy cols) ───
 export function proofImages(a: any): string[] {
@@ -68,6 +69,50 @@ function ProofUrlChips({ a }: { a: any }) {
   );
 }
 
+function TaskIdentityChips({
+  task,
+  activeQuery,
+  onToggleFilter,
+  compact = false,
+}: {
+  task: { id?: string | null; task_code?: string | null; source_order_id?: number | null } | null | undefined;
+  activeQuery: string;
+  onToggleFilter: (value: string) => void;
+  compact?: boolean;
+}) {
+  const filterKey = resolveTaskCode(task) || task?.id || '';
+  const isActive =
+    Boolean(filterKey) &&
+    normalizeTaskSearchQuery(activeQuery).toLowerCase() === filterKey.toLowerCase();
+
+  return (
+    <>
+      <TaskIdBadge task={task} showLabel />
+      {task?.id && (
+        <span
+          className="font-mono text-[10px] text-slate-400 select-all"
+          title={`Task UUID: ${task.id}`}
+        >
+          {task.id.slice(0, 8)}
+        </span>
+      )}
+      {filterKey && (
+        <button
+          type="button"
+          onClick={() => onToggleFilter(isActive ? '' : filterKey)}
+          className={`text-[10px] font-semibold inline-flex items-center gap-0.5 hover:underline ${
+            isActive ? 'text-dark' : 'text-primary'
+          }`}
+          title={isActive ? 'Hapus filter task ini' : `Filter antrean ke ${filterKey}`}
+        >
+          <Filter size={9} />
+          {!compact && (isActive ? 'Reset' : 'Filter')}
+        </button>
+      )}
+    </>
+  );
+}
+
 // Pre-baked rejection reasons for fast admin triage — covers ~90% of why
 // upvote/comment proofs get rejected. Admin can override with custom text.
 const REJECT_PRESETS = [
@@ -98,9 +143,22 @@ function formatSubmittedAt(iso: string | null | undefined): string {
 export function AdminApprovalQueue() {
   // View toggle: pending (live queue) vs approved/rejected (history audit).
   const [view, setView] = useState<'pending' | 'approved' | 'rejected' | 'reverted'>('pending');
+  const [searchParams, setSearchParams] = useSearchParams();
   // Category filter: 'all' | 'regular' (exclude reddit_challenge) | 'challenge'.
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'regular' | 'challenge'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || searchParams.get('task') || '');
+
+  const updateSearchQuery = (nextValue: string) => {
+    setSearchQuery(nextValue);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('task');
+    if (nextValue.trim()) {
+      nextParams.set('q', nextValue);
+    } else {
+      nextParams.delete('q');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
   // Date range filter — scoped to the history tabs. Format YYYY-MM-DD.
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -160,6 +218,7 @@ export function AdminApprovalQueue() {
         updated_at: r.updated_at,
         submitted_at: r.submitted_at,
         tasks: {
+          id: r.task_id ?? null,
           title: r.task_title,
           task_code: r.task_code ?? null,
           reward_amount: r.task_reward,
@@ -176,33 +235,64 @@ export function AdminApprovalQueue() {
     refetchInterval: 30_000, // surface new submissions within 30s
   });
 
-  // Apply category filter (all / regular / challenge) and search query to pending view.
+  // Apply category filter (all / regular / challenge) and search query across TSK# code, task UUID, title, URL, or member.
   const matchesApprovalSearch = (a: {
-    tasks?: { title?: string | null; task_code?: string | null } | null;
+    id?: string | null;
+    proof_url?: string | null;
+    submitted_url?: string | null;
+    tasks?: { id?: string | null; title?: string | null; task_code?: string | null; target_url?: string | null } | null;
     army_name?: string | null;
     army_email?: string | null;
     reddit_accounts?: { username?: string | null } | null;
   }) => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeTaskSearchQuery(searchQuery).toLowerCase();
     if (!q) return true;
     return (
       matchesTaskCodeQuery(a.tasks, searchQuery) ||
+      matchesUuidQuery(a.id, searchQuery) ||
       (a.tasks?.title || '').toLowerCase().includes(q) ||
+      (a.tasks?.target_url || '').toLowerCase().includes(q) ||
+      (a.proof_url || '').toLowerCase().includes(q) ||
+      (a.submitted_url || '').toLowerCase().includes(q) ||
       (a.army_name || '').toLowerCase().includes(q) ||
       (a.army_email || '').toLowerCase().includes(q) ||
       (a.reddit_accounts?.username || '').toLowerCase().includes(q)
     );
   };
 
-  const filteredAssignments = assignments.filter((a: any) => {
-    // Category filter
-    if (categoryFilter !== 'all') {
-      const isChallenge = a.tasks?.task_category === 'reddit_challenge';
-      if (categoryFilter === 'challenge' && !isChallenge) return false;
-      if (categoryFilter === 'regular' && isChallenge) return false;
-    }
-    return matchesApprovalSearch(a);
+  const categoryScopedAssignments = assignments.filter((a: any) => {
+    if (categoryFilter === 'all') return true;
+    const isChallenge = a.tasks?.task_category === 'reddit_challenge';
+    return categoryFilter === 'challenge' ? isChallenge : !isChallenge;
   });
+
+  const filteredAssignments = categoryScopedAssignments.filter(matchesApprovalSearch);
+
+  // Build quick-filter task pills (grouped by TSK# code or short task UUID) for instant curation.
+  type PendingTaskChip = { filterValue: string; label: string; title: string; taskId: string | null; count: number };
+  const pendingTaskChipMap = new Map<string, PendingTaskChip>();
+  for (const a of categoryScopedAssignments) {
+    const code = resolveTaskCode(a.tasks);
+    const taskId = a.tasks?.id ? String(a.tasks.id) : null;
+    const filterValue = code || taskId || '';
+    if (!filterValue) continue;
+    const label = code || `${taskId!.slice(0, 8)}…`;
+    const existing = pendingTaskChipMap.get(filterValue);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      pendingTaskChipMap.set(filterValue, {
+        filterValue,
+        label,
+        title: a.tasks?.title || filterValue,
+        taskId,
+        count: 1,
+      });
+    }
+  }
+  const pendingTaskChips = Array.from(pendingTaskChipMap.values()).sort(
+    (x, y) => y.count - x.count || x.label.localeCompare(y.label),
+  );
 
   // History audit trail — admin can review past approvals + rejections
   // (with the original screenshot/URL/comment) without relying on memory.
@@ -238,6 +328,7 @@ export function AdminApprovalQueue() {
     updated_at: r.updated_at,
     resolved_at: r.resolved_at,
     tasks: {
+      id: r.task_id ?? null,
       title: r.task_title,
       task_code: r.task_code ?? null,
       reward_amount: r.task_reward,
@@ -253,6 +344,7 @@ export function AdminApprovalQueue() {
   const approvedHistory = history.filter((h) => h.status === 'approved');
   const rejectedHistory = history.filter((h) => h.status === 'rejected');
   const revertedHistory = history.filter((h) => h.status === 'reverted');
+  const currentTabHistoryTotal = (view === 'approved' ? approvedHistory : view === 'rejected' ? rejectedHistory : revertedHistory).length;
   const visibleHistory = (view === 'approved' ? approvedHistory : view === 'rejected' ? rejectedHistory : revertedHistory)
     .filter(matchesApprovalSearch);
 
@@ -399,46 +491,110 @@ export function AdminApprovalQueue() {
         ))}
       </div>
 
-      {/* Search by Task ID, title, or member */}
+      {/* Search by TSK# code, Task ID (UUID), title, URL, or member */}
       <div className="relative mb-3">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
         <input
           type="text"
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari Task ID (mis. TSK#288), judul task, atau member..."
-          className="w-full min-h-[42px] pl-10 pr-4 rounded-xl bg-white ring-1 ring-border text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+          onChange={(e) => updateSearchQuery(e.target.value)}
+          placeholder="Cari TSK#288, Task ID (UUID), judul task, URL, atau member..."
+          className="w-full min-h-[42px] pl-10 pr-10 rounded-xl bg-white ring-1 ring-border text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
         />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => updateSearchQuery('')}
+            aria-label="Reset pencarian"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-muted hover:text-dark hover:bg-light"
+          >
+            <X size={15} />
+          </button>
+        )}
       </div>
 
-      {/* Category filter (only for pending view) — surface or hide Reddit Army challenge tasks. */}
+      {/* Category filter + Quick Task ID curation chips */}
       {view === 'pending' && assignments.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-4">
-          <span className="text-xs text-muted self-center mr-1">Tipe:</span>
-          {([
-            ['all', 'Semua'],
-            ['regular', 'Regular'],
-            ['challenge', '🏆 Challenge'],
-          ] as const).map(([k, label]) => (
-            <button
-              key={k}
-              onClick={() => setCategoryFilter(k)}
-              className={`tap-shrink px-2.5 py-1 rounded-full text-xs font-semibold ${
-                categoryFilter === k
-                  ? k === 'challenge'
-                    ? 'bg-yellow-400 text-yellow-900'
-                    : 'bg-primary text-white'
-                  : 'bg-white ring-1 ring-border text-muted'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-          {categoryFilter !== 'all' && (
-            <span className="text-xs text-muted self-center ml-auto">
-              {filteredAssignments.length} dari {assignments.length}
-            </span>
+        <div className="space-y-2 mb-4">
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className="text-xs text-muted self-center mr-1">Tipe:</span>
+            {([
+              ['all', 'Semua'],
+              ['regular', 'Regular'],
+              ['challenge', '🏆 Challenge'],
+            ] as const).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setCategoryFilter(k)}
+                className={`tap-shrink px-2.5 py-1 rounded-full text-xs font-semibold ${
+                  categoryFilter === k
+                    ? k === 'challenge'
+                      ? 'bg-yellow-400 text-yellow-900'
+                      : 'bg-primary text-white'
+                    : 'bg-white ring-1 ring-border text-muted'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            {(categoryFilter !== 'all' || searchQuery.trim() !== '') && (
+              <span className="text-xs text-muted self-center ml-auto">
+                Menampilkan {filteredAssignments.length} dari {assignments.length}
+              </span>
+            )}
+          </div>
+
+          {pendingTaskChips.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              <span className="text-[11px] font-semibold text-muted shrink-0 inline-flex items-center gap-1 mr-0.5">
+                <Filter size={11} /> Per Task:
+              </span>
+              <button
+                type="button"
+                onClick={() => updateSearchQuery('')}
+                className={`tap-shrink shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                  !searchQuery.trim()
+                    ? 'bg-dark text-white'
+                    : 'bg-white ring-1 ring-border text-muted hover:text-dark'
+                }`}
+              >
+                Semua ({categoryScopedAssignments.length})
+              </button>
+              {pendingTaskChips.map((chip) => {
+                const active = normalizeTaskSearchQuery(searchQuery).toLowerCase() === chip.filterValue.toLowerCase();
+                return (
+                  <button
+                    key={chip.filterValue}
+                    type="button"
+                    onClick={() => updateSearchQuery(active ? '' : chip.filterValue)}
+                    title={`${chip.title}${chip.taskId ? ` (${chip.taskId})` : ''}`}
+                    className={`tap-shrink shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold transition ${
+                      active
+                        ? 'bg-primary text-white'
+                        : 'bg-white ring-1 ring-border text-slate-700 hover:bg-light'
+                    }`}
+                  >
+                    {chip.label} ({chip.count})
+                  </button>
+                );
+              })}
+            </div>
           )}
+        </div>
+      )}
+
+      {view !== 'pending' && searchQuery.trim() !== '' && (
+        <div className="flex items-center justify-between text-xs text-muted mb-3 px-1">
+          <span>
+            Menampilkan {visibleHistory.length} dari {currentTabHistoryTotal} riwayat cocok dengan "{searchQuery.trim()}"
+          </span>
+          <button
+            type="button"
+            onClick={() => updateSearchQuery('')}
+            className="text-primary font-semibold hover:underline"
+          >
+            Reset filter
+          </button>
         </div>
       )}
 
@@ -535,9 +691,22 @@ export function AdminApprovalQueue() {
           <div className="space-y-3"><CardSkeleton /><CardSkeleton /></div>
         ) : visibleHistory.length === 0 ? (
           <Card className="text-center py-12">
-            <div className="text-5xl mb-3">{view === 'approved' ? '✅' : view === 'reverted' ? '↩️' : '📋'}</div>
-            <p className="font-bold">Belum ada riwayat {view === 'approved' ? 'approve' : view === 'reverted' ? 'revert' : 'reject'}</p>
-            <p className="text-sm text-muted mt-1">Riwayat {view === 'approved' ? 'approval' : view === 'reverted' ? 'revert' : 'rejection'} akan muncul di sini.</p>
+            <div className="text-5xl mb-3">{searchQuery.trim() ? '🔍' : view === 'approved' ? '✅' : view === 'reverted' ? '↩️' : '📋'}</div>
+            <p className="font-bold">
+              {searchQuery.trim()
+                ? 'Tidak ada riwayat yang cocok'
+                : `Belum ada riwayat ${view === 'approved' ? 'approve' : view === 'reverted' ? 'revert' : 'reject'}`}
+            </p>
+            <p className="text-sm text-muted mt-1">
+              {searchQuery.trim()
+                ? 'Coba kata kunci TSK#xxx, Task UUID, judul, atau member lain.'
+                : `Riwayat ${view === 'approved' ? 'approval' : view === 'reverted' ? 'revert' : 'rejection'} akan muncul di sini.`}
+            </p>
+            {searchQuery.trim() && (
+              <Button onClick={() => updateSearchQuery('')} variant="outline" size="sm" className="mt-3">
+                Reset pencarian
+              </Button>
+            )}
           </Card>
         ) : (
           <div className="space-y-2">
@@ -555,7 +724,7 @@ export function AdminApprovalQueue() {
                   <div className="flex items-start justify-between gap-3 mb-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <TaskIdBadge task={a.tasks} showLabel />
+                        <TaskIdentityChips task={a.tasks} activeQuery={searchQuery} onToggleFilter={updateSearchQuery} />
                         <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
                           a.status === 'reverted'
                             ? 'bg-warning/15 text-warning'
@@ -652,7 +821,7 @@ export function AdminApprovalQueue() {
           <p className="font-bold">Tidak ada yang cocok</p>
           <p className="text-sm text-muted mt-1">Coba kata kunci Task ID atau filter lain.</p>
           {searchQuery.trim() && (
-            <Button onClick={() => setSearchQuery('')} variant="outline" size="sm" className="mt-3">
+            <Button onClick={() => updateSearchQuery('')} variant="outline" size="sm" className="mt-3">
               Reset pencarian
             </Button>
           )}
@@ -695,8 +864,8 @@ export function AdminApprovalQueue() {
                         )}
                       </td>
                       <td className="px-2 py-3 align-top">
-                        <div className="mb-1">
-                          <TaskIdBadge task={a.tasks} showLabel />
+                        <div className="mb-1 flex items-center gap-1.5 flex-wrap">
+                          <TaskIdentityChips task={a.tasks} activeQuery={searchQuery} onToggleFilter={updateSearchQuery} compact />
                         </div>
                         <p className="font-bold leading-snug">{a.tasks?.title}</p>
                         {a.tasks?.target_url && (
@@ -842,8 +1011,8 @@ export function AdminApprovalQueue() {
                 <Card key={a.id} padding="sm">
                   <div className="flex items-start justify-between gap-3 mb-2">
                     <div className="min-w-0 flex-1">
-                      <div className="mb-1">
-                        <TaskIdBadge task={a.tasks} showLabel />
+                      <div className="mb-1 flex items-center gap-1.5 flex-wrap">
+                        <TaskIdentityChips task={a.tasks} activeQuery={searchQuery} onToggleFilter={updateSearchQuery} />
                       </div>
                       <p className="font-bold text-sm leading-snug truncate">{a.tasks?.title}</p>
                       <div className="flex items-center gap-2 text-[11px] text-muted mt-0.5 flex-wrap">

@@ -817,8 +817,19 @@ console.log('\n[37/37] Verifying PeTa human-readable Task ID (TSK#<order_id> / T
   assert.ok(
     taskCodeUtil.includes('export function resolveTaskCode') &&
     taskCodeUtil.includes('export function matchesTaskCodeQuery') &&
+    taskCodeUtil.includes('export function matchesUuidQuery') &&
+    taskCodeUtil.includes('export function normalizeTaskSearchQuery') &&
     taskCodeUtil.includes('TSK#${orderNum}'),
-    'taskCode.ts must export resolveTaskCode and matchesTaskCodeQuery'
+    'taskCode.ts must export resolveTaskCode, matchesTaskCodeQuery, matchesUuidQuery, and normalizeTaskSearchQuery'
+  );
+
+  const approvalSrc = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'admin', 'ApprovalQueue.tsx'), 'utf8');
+  assert.ok(
+    approvalSrc.includes('id: r.task_id ?? null') &&
+    approvalSrc.includes('matchesTaskCodeQuery(a.tasks, searchQuery)') &&
+    approvalSrc.includes('matchesUuidQuery(a.id, searchQuery)') &&
+    approvalSrc.includes('pendingTaskChips'),
+    'ApprovalQueue.tsx must map task_id UUID, support TSK# and UUID search, and expose per-task quick curation chips'
   );
 
   for (const relPath of [
