@@ -2834,6 +2834,40 @@ export async function adminReviewYouTubeAccount(
 // GROWTH & RECRUITMENT MANAGEMENT
 // ============================================================
 
+export type GrowthParticipationSegment = {
+  total: number;
+  ever_attempted: number;
+  ever_attempted_rate: number;
+  ever_submitted: number;
+  ever_submitted_rate: number;
+  ever_approved: number;
+  ever_approved_rate: number;
+  active_7d: number;
+  active_7d_rate: number;
+  active_30d: number;
+  active_30d_rate: number;
+};
+
+export type GrowthOverviewParticipation = {
+  total_army: number;
+  active_accounts: number;
+  ever_attempted: number;
+  ever_attempted_rate: number;
+  ever_submitted: number;
+  ever_submitted_rate: number;
+  ever_approved: number;
+  ever_approved_rate: number;
+  active_7d: number;
+  active_7d_rate: number;
+  active_14d: number;
+  active_14d_rate: number;
+  active_30d: number;
+  active_30d_rate: number;
+  active_this_month: number;
+  active_this_month_rate: number;
+  by_acquisition: Partial<Record<'legacy' | 'invitation' | 'organic', GrowthParticipationSegment>>;
+};
+
 export type GrowthOverviewData = {
   users: {
     total: number;
@@ -2846,6 +2880,7 @@ export type GrowthOverviewData = {
     never_logged_in: number;
     never_submitted_task: number;
   };
+  participation?: GrowthOverviewParticipation;
   recruitment: {
     created: number;
     sent: number;

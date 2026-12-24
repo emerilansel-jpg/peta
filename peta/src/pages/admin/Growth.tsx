@@ -69,6 +69,12 @@ function exportToCsv(filename: string, headers: string[], rows: (string | number
   URL.revokeObjectURL(url);
 }
 
+function formatRatePct(count: number, total: number): string {
+  if (!total || total <= 0) return '0%';
+  const pct = Math.round((count / total) * 1000) / 10;
+  return `${pct}%`;
+}
+
 export function AdminGrowth() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
@@ -447,10 +453,26 @@ export function AdminGrowth() {
       ) : rollingKpiError ? (
         <div className="flex items-center justify-between text-xs text-danger"><span>Gagal memuat KPI.</span><Button size="sm" variant="outline" onClick={() => refetchRollingKpi()}>Coba lagi</Button></div>
       ) : (
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {[7, 14, 30].map((days) => {
             const period = rollingKpiByDays.get(days);
-            return <div key={days} className="rounded-xl bg-light/70 border border-border p-3"><p className="text-[10px] font-bold uppercase text-muted">{days} hari</p><p className="text-xl font-black text-primary mt-1">{period?.average_kpi_percentage ?? 0}%</p><p className="text-[10px] text-muted">{period?.members_meeting_kpi ?? 0}/{period?.total_members ?? 0} capai ≥90%</p><p className="text-[10px] text-dark mt-1">{period?.total_counted_tasks ?? 0} task dihitung</p></div>;
+            const activeCount = period?.members_with_activity ?? 0;
+            const totalCount = period?.total_members ?? 0;
+            return (
+              <div key={days} className="rounded-xl bg-light/70 border border-border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-bold uppercase text-muted">{days} hari</p>
+                  <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">
+                    Partisipasi {formatRatePct(activeCount, totalCount)}
+                  </span>
+                </div>
+                <p className="text-xl font-black text-primary mt-1">{period?.average_kpi_percentage ?? 0}%</p>
+                <p className="text-[10px] text-dark font-semibold">
+                  {activeCount}/{totalCount} Army ikut · {period?.members_meeting_kpi ?? 0} capai ≥90%
+                </p>
+                <p className="text-[10px] text-muted mt-0.5">{period?.total_counted_tasks ?? 0} task dihitung</p>
+              </div>
+            );
           })}
         </div>
       )}
@@ -725,16 +747,137 @@ export function AdminGrowth() {
               <CardSkeleton />
             ) : overview ? (
               <>
+                {/* Total Army & Participation Rate Hero Summary */}
+                {(() => {
+                  const totalArmy = overview.participation?.total_army ?? overview.users.total ?? 0;
+                  const p = overview.participation;
+                  const active7d = p?.active_7d ?? rollingKpiByDays.get(7)?.members_with_activity ?? 0;
+                  const active7dRate = p?.active_7d_rate ?? (totalArmy ? Math.round((active7d / totalArmy) * 1000) / 10 : 0);
+                  const active30d = p?.active_30d ?? rollingKpiByDays.get(30)?.members_with_activity ?? 0;
+                  const active30dRate = p?.active_30d_rate ?? (totalArmy ? Math.round((active30d / totalArmy) * 1000) / 10 : 0);
+                  const activeMonth = p?.active_this_month ?? kpiSummary?.members_with_activity ?? 0;
+                  const activeMonthRate = p?.active_this_month_rate ?? (totalArmy ? Math.round((activeMonth / totalArmy) * 1000) / 10 : 0);
+                  const everAttempted = p?.ever_attempted ?? Math.max(0, totalArmy - overview.users.never_submitted_task);
+                  const everAttemptedRate = p?.ever_attempted_rate ?? (totalArmy ? Math.round((everAttempted / totalArmy) * 1000) / 10 : 0);
+                  const everSubmitted = p?.ever_submitted ?? everAttempted;
+                  const everSubmittedRate = p?.ever_submitted_rate ?? everAttemptedRate;
+                  const everApproved = p?.ever_approved ?? 0;
+                  const acq = p?.by_acquisition;
+
+                  const rateCards = [
+                    { label: 'Partisipasi 7 Hari', count: active7d, rate: active7dRate, sub: 'Ambil/submit task dlm 7h', barCls: 'bg-primary' },
+                    { label: 'Partisipasi 30 Hari', count: active30d, rate: active30dRate, sub: 'Ambil/submit task dlm 30h', barCls: 'bg-emerald-500' },
+                    { label: 'Partisipasi Bulan Ini', count: activeMonth, rate: activeMonthRate, sub: 'Bulan berjalan (WIB)', barCls: 'bg-blue-500' },
+                    { label: 'Pernah Ikut Task', count: everAttempted, rate: everAttemptedRate, sub: `${everSubmitted} submit (${everSubmittedRate}%) · ${everApproved} approve`, barCls: 'bg-purple-500' },
+                  ];
+
+                  const acqCards: Array<{ key: 'legacy' | 'invitation' | 'organic'; title: string; badgeCls: string; cardCls: string }> = [
+                    { key: 'legacy', title: 'Legacy', badgeCls: 'bg-slate-200 text-slate-800', cardCls: 'bg-slate-50 border-slate-200' },
+                    { key: 'invitation', title: 'Invitation (Ghina/Admin)', badgeCls: 'bg-purple-200 text-purple-900', cardCls: 'bg-purple-50/70 border-purple-200' },
+                    { key: 'organic', title: 'Organic', badgeCls: 'bg-emerald-200 text-emerald-900', cardCls: 'bg-emerald-50/70 border-emerald-200' },
+                  ];
+
+                  return (
+                    <Card className="p-4 sm:p-5 bg-white border border-border space-y-4">
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div className="rounded-2xl bg-gradient-to-br from-dark to-slate-800 text-white p-4 lg:w-64 shrink-0">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">Total Army PeTa</p>
+                          <div className="flex items-baseline gap-2 mt-1">
+                            <span className="text-4xl font-black tracking-tight">{totalArmy}</span>
+                            <span className="text-xs font-semibold text-emerald-300">
+                              {p?.active_accounts ?? totalArmy} aktif
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-white/80 mt-2">
+                            <span><b>{overview.users.legacy}</b> Legacy</span>
+                            <span>•</span>
+                            <span><b>{overview.users.invitation}</b> Invited</span>
+                            <span>•</span>
+                            <span><b>{overview.users.organic}</b> Organic</span>
+                          </div>
+                        </div>
+
+                        <div className="flex-1">
+                          <div className="flex items-center justify-between gap-2 mb-2.5">
+                            <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                              Tingkat Partisipasi Army
+                            </h3>
+                            <span className="text-[10px] text-muted">
+                              Dihitung dari task non auto-cancelled · basis {totalArmy} Army
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                            {rateCards.map((item) => (
+                              <div key={item.label} className="rounded-xl bg-light/70 border border-border p-3">
+                                <p className="text-[10px] font-bold uppercase text-muted">{item.label}</p>
+                                <div className="flex items-baseline justify-between gap-1 mt-1">
+                                  <span className="text-2xl font-black text-dark">{item.rate}%</span>
+                                  <span className="text-xs font-bold text-slate-600">{item.count}/{totalArmy}</span>
+                                </div>
+                                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mt-2">
+                                  <div
+                                    className={`h-full rounded-full ${item.barCls}`}
+                                    style={{ width: `${Math.min(100, Math.max(0, item.rate))}%` }}
+                                  />
+                                </div>
+                                <p className="text-[10px] text-muted mt-1.5">{item.sub}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {acq && (
+                        <div className="pt-3 border-t border-border">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-2">
+                            Partisipasi per Jalur Akuisisi
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            {acqCards.map(({ key, title, badgeCls, cardCls }) => {
+                              const seg = acq[key];
+                              const segTotal = seg?.total ?? overview.users[key] ?? 0;
+                              return (
+                                <div key={key} className={`rounded-xl border p-3 text-xs ${cardCls}`}>
+                                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${badgeCls}`}>
+                                      {title}
+                                    </span>
+                                    <span className="font-black text-dark">{segTotal} Army</span>
+                                  </div>
+                                  <div className="grid grid-cols-3 gap-1.5 text-center pt-1">
+                                    <div className="bg-white/80 rounded-lg p-1.5">
+                                      <b className="block text-dark">{seg?.ever_submitted_rate ?? 0}%</b>
+                                      <span className="text-[10px] text-muted">Pernah ({seg?.ever_submitted ?? 0})</span>
+                                    </div>
+                                    <div className="bg-white/80 rounded-lg p-1.5">
+                                      <b className="block text-emerald-700">{seg?.active_30d_rate ?? 0}%</b>
+                                      <span className="text-[10px] text-muted">30h ({seg?.active_30d ?? 0})</span>
+                                    </div>
+                                    <div className="bg-white/80 rounded-lg p-1.5">
+                                      <b className="block text-primary">{seg?.active_7d_rate ?? 0}%</b>
+                                      <span className="text-[10px] text-muted">7h ({seg?.active_7d ?? 0})</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </Card>
+                  );
+                })()}
+
                 <OverviewKpiCards />
 
-                {/* Global User Statistics Grid */}
+                {/* Global Army Statistics Grid */}
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted mb-3">
-                    Global User Statistics (Seluruh 156+ Pengguna)
+                    Global Army Statistics ({overview.users.total} Army Terdaftar)
                   </h3>
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     <Card className="p-3.5 bg-white border border-border">
-                      <p className="text-[11px] font-bold text-muted uppercase">Total Terdaftar</p>
+                      <p className="text-[11px] font-bold text-muted uppercase">Total Army</p>
                       <p className="text-2xl font-black text-dark mt-1">{overview.users.total}</p>
                       <div className="flex items-center gap-1.5 mt-2 text-[10px] text-muted">
                         <span className="font-bold text-slate-700">{overview.users.legacy} Legacy</span> •
@@ -744,25 +887,37 @@ export function AdminGrowth() {
                     </Card>
 
                     <Card className="p-3.5 bg-emerald-50/60 border border-emerald-200">
-                      <p className="text-[11px] font-bold text-emerald-900 uppercase">Active Users</p>
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="text-[11px] font-bold text-emerald-900 uppercase">Active Users</p>
+                        <span className="text-[10px] font-extrabold text-emerald-800">{formatRatePct(overview.users.active, overview.users.total)}</span>
+                      </div>
                       <p className="text-2xl font-black text-emerald-700 mt-1">{overview.users.active}</p>
                       <p className="text-[10px] text-emerald-800/80 mt-2">Aktivitas task dlm 3 hari</p>
                     </Card>
 
                     <Card className="p-3.5 bg-amber-50/60 border border-amber-200">
-                      <p className="text-[11px] font-bold text-amber-900 uppercase">At Risk</p>
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="text-[11px] font-bold text-amber-900 uppercase">At Risk</p>
+                        <span className="text-[10px] font-extrabold text-amber-800">{formatRatePct(overview.users.at_risk, overview.users.total)}</span>
+                      </div>
                       <p className="text-2xl font-black text-amber-700 mt-1">{overview.users.at_risk}</p>
                       <p className="text-[10px] text-amber-800/80 mt-2">Idle 4 - 7 hari terakhir</p>
                     </Card>
 
                     <Card className="p-3.5 bg-rose-50/60 border border-rose-200">
-                      <p className="text-[11px] font-bold text-rose-900 uppercase">Inactive</p>
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="text-[11px] font-bold text-rose-900 uppercase">Inactive</p>
+                        <span className="text-[10px] font-extrabold text-rose-800">{formatRatePct(overview.users.inactive, overview.users.total)}</span>
+                      </div>
                       <p className="text-2xl font-black text-rose-700 mt-1">{overview.users.inactive}</p>
                       <p className="text-[10px] text-rose-800/80 mt-2">Idle &gt; 7 hari / no task</p>
                     </Card>
 
                     <Card className="p-3.5 bg-slate-50 border border-slate-200">
-                      <p className="text-[11px] font-bold text-slate-700 uppercase">Belum Submit Task</p>
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="text-[11px] font-bold text-slate-700 uppercase">Belum Submit Task</p>
+                        <span className="text-[10px] font-extrabold text-slate-700">{formatRatePct(overview.users.never_submitted_task, overview.users.total)}</span>
+                      </div>
                       <p className="text-2xl font-black text-slate-800 mt-1">{overview.users.never_submitted_task}</p>
                       <p className="text-[10px] text-slate-600 mt-2">Perlu dorongan onboarding</p>
                     </Card>
@@ -798,7 +953,7 @@ export function AdminGrowth() {
                         ['Target weekday', `${kpiSummary.target_weekdays} hari`, 'text-dark'],
                         ['Rata-rata KPI', `${kpiSummary.average_kpi_percentage}%`, 'text-primary'],
                         ['Capai ≥90%', `${kpiSummary.members_meeting_kpi}/${kpiSummary.total_members}`, 'text-emerald-700'],
-                        ['User aktif', `${kpiSummary.members_with_activity}`, 'text-blue-700'],
+                        ['Partisipasi', `${kpiSummary.members_with_activity}/${kpiSummary.total_members} (${formatRatePct(kpiSummary.members_with_activity, kpiSummary.total_members)})`, 'text-blue-700'],
                         ['Task dihitung', `${kpiSummary.total_counted_tasks}`, 'text-dark'],
                         ['Approved', `${kpiSummary.total_approved_tasks}`, 'text-emerald-700'],
                           ['In progress', `${kpiSummary.total_in_progress_tasks}`, 'text-blue-700'],
@@ -843,7 +998,7 @@ export function AdminGrowth() {
                                 </span>
                               </div>
                               <p className="text-[10px] text-muted mt-1">
-                                {period.target_weekdays} hari kerja · rata-rata {period.average_kpi_percentage}%
+                                {period.target_weekdays} hari kerja · rata-rata {period.average_kpi_percentage}% · partisipasi {period.members_with_activity}/{period.total_members} ({formatRatePct(period.members_with_activity, period.total_members)})
                               </p>
                               <div className="grid grid-cols-3 gap-2 mt-3 text-center">
                                 <div><b className="block text-dark">{period.total_counted_tasks}</b><span className="text-[10px] text-muted">diambil</span></div>
@@ -2002,24 +2157,32 @@ export function AdminGrowth() {
             <div>
               <h3 className="text-sm font-extrabold text-dark mb-1">Analisis Kohort Akuisisi</h3>
               <p className="text-xs text-muted mb-3">
-                Perbandingan performa antara pengguna lama (Legacy 156+) dengan rekrutmen baru.
+                Perbandingan jumlah Army dan tingkat partisipasi per jalur pendaftaran ({overview?.users.total ?? 0} total Army).
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <Card className="p-4 bg-slate-50 border border-slate-200">
                   <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-200 text-slate-800">
-                    Legacy Cohort (156)
+                    Legacy Cohort
                   </span>
                   <h4 className="font-extrabold text-base text-dark mt-2">Member Eksisting</h4>
                   <p className="text-xs text-muted mt-1">Terdaftar sebelum sistem invitation diaktifkan.</p>
                   <div className="mt-4 pt-3 border-t border-slate-200 text-xs space-y-1.5">
                     <div className="flex justify-between">
-                      <span className="text-muted">Total:</span>
-                      <strong className="text-dark">{overview?.users.legacy ?? 156}</strong>
+                      <span className="text-muted">Total Army:</span>
+                      <strong className="text-dark">{overview?.participation?.by_acquisition?.legacy?.total ?? overview?.users.legacy ?? 0}</strong>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted">Aktivitas Terjaga:</span>
-                      <strong className="text-emerald-700">{overview?.users.active ?? 0} aktif</strong>
+                      <span className="text-muted">Pernah Submit:</span>
+                      <strong className="text-slate-800">
+                        {overview?.participation?.by_acquisition?.legacy?.ever_submitted ?? 0} ({overview?.participation?.by_acquisition?.legacy?.ever_submitted_rate ?? 0}%)
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted">Partisipasi 30 Hari:</span>
+                      <strong className="text-emerald-700">
+                        {overview?.participation?.by_acquisition?.legacy?.active_30d ?? 0} ({overview?.participation?.by_acquisition?.legacy?.active_30d_rate ?? 0}%)
+                      </strong>
                     </div>
                   </div>
                 </Card>
@@ -2032,12 +2195,20 @@ export function AdminGrowth() {
                   <p className="text-xs text-purple-800/80 mt-1">Direkrut secara personal oleh Ghina & Admin.</p>
                   <div className="mt-4 pt-3 border-t border-purple-200 text-xs space-y-1.5">
                     <div className="flex justify-between">
-                      <span className="text-muted">Total Mendaftar:</span>
-                      <strong className="text-purple-950">{overview?.users.invitation ?? 0}</strong>
+                      <span className="text-muted">Total Army:</span>
+                      <strong className="text-purple-950">{overview?.participation?.by_acquisition?.invitation?.total ?? overview?.users.invitation ?? 0}</strong>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted">Aktivasi Task:</span>
-                      <strong className="text-emerald-700">{overview?.recruitment.first_task ?? 0}</strong>
+                      <span className="text-muted">Pernah Submit:</span>
+                      <strong className="text-purple-900">
+                        {overview?.participation?.by_acquisition?.invitation?.ever_submitted ?? overview?.recruitment.first_task ?? 0} ({overview?.participation?.by_acquisition?.invitation?.ever_submitted_rate ?? 0}%)
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted">Partisipasi 30 Hari:</span>
+                      <strong className="text-emerald-700">
+                        {overview?.participation?.by_acquisition?.invitation?.active_30d ?? 0} ({overview?.participation?.by_acquisition?.invitation?.active_30d_rate ?? 0}%)
+                      </strong>
                     </div>
                   </div>
                 </Card>
@@ -2050,12 +2221,20 @@ export function AdminGrowth() {
                   <p className="text-xs text-emerald-800/80 mt-1">Mendaftar mandiri via Google / medsos / web.</p>
                   <div className="mt-4 pt-3 border-t border-emerald-200 text-xs space-y-1.5">
                     <div className="flex justify-between">
-                      <span className="text-muted">Total Mendaftar:</span>
-                      <strong className="text-emerald-950">{overview?.users.organic ?? 0}</strong>
+                      <span className="text-muted">Total Army:</span>
+                      <strong className="text-emerald-950">{overview?.participation?.by_acquisition?.organic?.total ?? overview?.users.organic ?? 0}</strong>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted">Aktivitas:</span>
-                      <strong className="text-emerald-700">Terpantau real-time</strong>
+                      <span className="text-muted">Pernah Submit:</span>
+                      <strong className="text-emerald-900">
+                        {overview?.participation?.by_acquisition?.organic?.ever_submitted ?? 0} ({overview?.participation?.by_acquisition?.organic?.ever_submitted_rate ?? 0}%)
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted">Partisipasi 30 Hari:</span>
+                      <strong className="text-emerald-700">
+                        {overview?.participation?.by_acquisition?.organic?.active_30d ?? 0} ({overview?.participation?.by_acquisition?.organic?.active_30d_rate ?? 0}%)
+                      </strong>
                     </div>
                   </div>
                 </Card>

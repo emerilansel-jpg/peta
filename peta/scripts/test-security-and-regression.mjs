@@ -977,6 +977,38 @@ console.log('\n[41/41] Verifying duplicate-signup identities=[] guard and 8-char
   console.log('  ✓ Duplicate-signup identities=[] guard and 8-char min password alignment verified.');
 }
 
+console.log('\n[42/42] Verifying Growth Total Army & Participation Rate contracts...');
+{
+  const growthMigrationPath = path.join(rootDir, 'supabase', 'migrations', '20261224000000_growth_army_participation_metrics.sql');
+  assert.ok(fs.existsSync(growthMigrationPath), 'Migration 20261224000000_growth_army_participation_metrics.sql must exist');
+  const growthSql = fs.readFileSync(growthMigrationPath, 'utf8');
+  assert.ok(
+    growthSql.includes("'participation'") &&
+    growthSql.includes("'by_acquisition'") &&
+    growthSql.includes("'active_7d_rate'") &&
+    growthSql.includes("'active_30d_rate'") &&
+    growthSql.includes("'ever_submitted_rate'"),
+    'get_growth_overview migration must expose participation metrics and acquisition breakdown'
+  );
+
+  const apiSrc = fs.readFileSync(path.join(rootDir, 'src', 'lib', 'api.ts'), 'utf8');
+  assert.ok(
+    apiSrc.includes('export type GrowthOverviewParticipation') &&
+    apiSrc.includes('participation?: GrowthOverviewParticipation'),
+    'api.ts must type GrowthOverviewParticipation on GrowthOverviewData'
+  );
+
+  const growthSrc = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'admin', 'Growth.tsx'), 'utf8');
+  assert.ok(
+    growthSrc.includes('Total Army PeTa') &&
+    growthSrc.includes('Tingkat Partisipasi Army') &&
+    growthSrc.includes('Partisipasi per Jalur Akuisisi') &&
+    !growthSrc.includes('Seluruh 156+ Pengguna'),
+    'Growth.tsx must display Total Army, Tingkat Partisipasi Army, and remove hardcoded 156+ text'
+  );
+  console.log('  ✓ Growth Total Army & Participation Rate contracts verified.');
+}
+
 											console.log('===================================================');
 										console.log('ALL SECURITY AND QA REGRESSION CHECKS PASSED (100%)');
 										console.log('===================================================');
