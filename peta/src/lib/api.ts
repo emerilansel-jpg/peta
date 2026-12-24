@@ -2844,6 +2844,9 @@ export type GrowthParticipationSegment = {
   ever_approved_rate: number;
   active_7d: number;
   active_7d_rate: number;
+  active_14d?: number;
+  active_14d_rate?: number;
+  inactive_14d?: number;
   active_30d: number;
   active_30d_rate: number;
 };
@@ -2861,6 +2864,13 @@ export type GrowthOverviewParticipation = {
   active_7d_rate: number;
   active_14d: number;
   active_14d_rate: number;
+  inactive_14d?: number;
+  inactive_14d_rate?: number;
+  lapsed_14d?: number;
+  lapsed_14d_rate?: number;
+  never_attempted?: number;
+  never_attempted_rate?: number;
+  at_risk_8_14d?: number;
   active_30d: number;
   active_30d_rate: number;
   active_this_month: number;

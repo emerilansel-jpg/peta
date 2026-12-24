@@ -1000,7 +1000,7 @@ console.log('\n[42/42] Verifying Growth Total Army & Participation Rate contract
 
   const growthSrc = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'admin', 'Growth.tsx'), 'utf8');
   assert.ok(
-    growthSrc.includes('Total Army PeTa') &&
+    growthSrc.includes('Total Army') &&
     growthSrc.includes('Tingkat Partisipasi Army') &&
     growthSrc.includes('Partisipasi per Jalur Akuisisi') &&
     !growthSrc.includes('Seluruh 156+ Pengguna') &&
@@ -1008,6 +1008,43 @@ console.log('\n[42/42] Verifying Growth Total Army & Participation Rate contract
     'Growth.tsx must display Total Army, Tingkat Partisipasi Army, and remove hardcoded 156 labels'
   );
   console.log('  ✓ Growth Total Army & Participation Rate contracts verified.');
+}
+
+console.log('\n[43/43] Verifying 14-day Active Army truthfulness & dynamic Total Army contracts...');
+{
+  const truthfulnessMigrationPath = path.join(rootDir, 'supabase', 'migrations', '20261224010000_army_active_14d_truthfulness.sql');
+  assert.ok(fs.existsSync(truthfulnessMigrationPath), 'Migration 20261224010000_army_active_14d_truthfulness.sql must exist');
+  const sql = fs.readFileSync(truthfulnessMigrationPath, 'utf8');
+  assert.ok(
+    sql.includes("'inactive_14d'") &&
+    sql.includes("'lapsed_14d'") &&
+    sql.includes("'never_attempted'") &&
+    sql.includes('v_today - 13') &&
+    sql.includes('tg_record_task_activity_and_sync_user') &&
+    sql.includes('get_user_activity_monitoring') &&
+    sql.includes('get_recruiter_performance') &&
+    sql.includes('Auto-cancelled:%'),
+    '14-day truthfulness migration must enforce 14d task-based activity, prevent auto-cancel/admin activity poisoning, and sync all monitoring RPCs'
+  );
+
+  const apiSrc = fs.readFileSync(path.join(rootDir, 'src', 'lib', 'api.ts'), 'utf8');
+  assert.ok(
+    apiSrc.includes('inactive_14d?: number') &&
+    apiSrc.includes('lapsed_14d?: number') &&
+    apiSrc.includes('never_attempted?: number'),
+    'api.ts must type inactive_14d, lapsed_14d, and never_attempted on GrowthOverviewParticipation'
+  );
+
+  const growthSrc = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'admin', 'Growth.tsx'), 'utf8');
+  assert.ok(
+    growthSrc.includes('Army Aktif (≤14 Hari)') &&
+    growthSrc.includes('Partisipasi 14 Hari (Aktif)') &&
+    growthSrc.includes('Army Aktif (≤14h)') &&
+    !growthSrc.includes('active_accounts ?? totalArmy} aktif') &&
+    growthSrc.includes('Total bertambah otomatis saat Army baru join'),
+    'Growth.tsx must highlight 14-day active Army out of dynamic Total Army and never render misleading active_accounts count'
+  );
+  console.log('  ✓ 14-day Active Army truthfulness & dynamic Total Army contracts verified.');
 }
 
 											console.log('===================================================');

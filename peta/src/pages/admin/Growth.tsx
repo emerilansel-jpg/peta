@@ -753,6 +753,10 @@ export function AdminGrowth() {
                   const p = overview.participation;
                   const active7d = p?.active_7d ?? rollingKpiByDays.get(7)?.members_with_activity ?? 0;
                   const active7dRate = p?.active_7d_rate ?? (totalArmy ? Math.round((active7d / totalArmy) * 1000) / 10 : 0);
+                  const active14d = p?.active_14d ?? rollingKpiByDays.get(14)?.members_with_activity ?? overview.users.active ?? 0;
+                  const active14dRate = p?.active_14d_rate ?? (totalArmy ? Math.round((active14d / totalArmy) * 1000) / 10 : 0);
+                  const inactive14d = p?.inactive_14d ?? Math.max(0, totalArmy - active14d);
+                  const inactive14dRate = p?.inactive_14d_rate ?? (totalArmy ? Math.round((inactive14d / totalArmy) * 1000) / 10 : 0);
                   const active30d = p?.active_30d ?? rollingKpiByDays.get(30)?.members_with_activity ?? 0;
                   const active30dRate = p?.active_30d_rate ?? (totalArmy ? Math.round((active30d / totalArmy) * 1000) / 10 : 0);
                   const activeMonth = p?.active_this_month ?? kpiSummary?.members_with_activity ?? 0;
@@ -765,8 +769,9 @@ export function AdminGrowth() {
                   const acq = p?.by_acquisition;
 
                   const rateCards = [
-                    { label: 'Partisipasi 7 Hari', count: active7d, rate: active7dRate, sub: 'Ambil/submit task dlm 7h', barCls: 'bg-primary' },
-                    { label: 'Partisipasi 30 Hari', count: active30d, rate: active30dRate, sub: 'Ambil/submit task dlm 30h', barCls: 'bg-emerald-500' },
+                    { label: 'Partisipasi 7 Hari', count: active7d, rate: active7dRate, sub: 'Kerjakan task dlm 7h', barCls: 'bg-primary' },
+                    { label: 'Partisipasi 14 Hari (Aktif)', count: active14d, rate: active14dRate, sub: 'Batas Army aktif (≤14h)', barCls: 'bg-teal-500' },
+                    { label: 'Partisipasi 30 Hari', count: active30d, rate: active30dRate, sub: 'Kerjakan task dlm 30h', barCls: 'bg-emerald-500' },
                     { label: 'Partisipasi Bulan Ini', count: activeMonth, rate: activeMonthRate, sub: 'Bulan berjalan (WIB)', barCls: 'bg-blue-500' },
                     { label: 'Pernah Ikut Task', count: everAttempted, rate: everAttemptedRate, sub: `${everSubmitted} submit (${everSubmittedRate}%) · ${everApproved} approve`, barCls: 'bg-purple-500' },
                   ];
@@ -780,33 +785,43 @@ export function AdminGrowth() {
                   return (
                     <Card className="p-4 sm:p-5 bg-white border border-border space-y-4">
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                        <div className="rounded-2xl bg-gradient-to-br from-dark to-slate-800 text-white p-4 lg:w-64 shrink-0">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">Total Army PeTa</p>
-                          <div className="flex items-baseline gap-2 mt-1">
-                            <span className="text-4xl font-black tracking-tight">{totalArmy}</span>
-                            <span className="text-xs font-semibold text-emerald-300">
-                              {p?.active_accounts ?? totalArmy} aktif
+                        <div className="rounded-2xl bg-gradient-to-br from-dark to-slate-800 text-white p-4 lg:w-72 shrink-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">Army Aktif (≤14 Hari)</p>
+                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                              {active14dRate}% aktif
                             </span>
                           </div>
-                          <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-white/80 mt-2">
+                          <div className="flex items-baseline gap-1.5 mt-1.5">
+                            <span className="text-4xl font-black tracking-tight text-emerald-300">{active14d}</span>
+                            <span className="text-lg font-extrabold text-white/75">/ {totalArmy}</span>
+                            <span className="text-xs font-semibold text-white/80 ml-0.5">Total Army</span>
+                          </div>
+                          <p className="text-[11px] text-rose-300 font-semibold mt-1.5">
+                            {inactive14d} Tidak Aktif ({inactive14dRate}% · &gt;14 hari / belum task)
+                          </p>
+                          <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-white/80 mt-2.5 pt-2 border-t border-white/10">
                             <span><b>{overview.users.legacy}</b> Legacy</span>
                             <span>•</span>
                             <span><b>{overview.users.invitation}</b> Invited</span>
                             <span>•</span>
                             <span><b>{overview.users.organic}</b> Organic</span>
                           </div>
+                          <p className="text-[10px] text-white/55 mt-1.5">
+                            Hanya yang kerjakan task ≤14h · Total bertambah otomatis saat Army baru join
+                          </p>
                         </div>
 
                         <div className="flex-1">
-                          <div className="flex items-center justify-between gap-2 mb-2.5">
+                          <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
                             <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
                               Tingkat Partisipasi Army
                             </h3>
                             <span className="text-[10px] text-muted">
-                              Dihitung dari task non auto-cancelled · basis {totalArmy} Army
+                              Dihitung dari task non auto-cancelled · tidak aktif &gt;14h otomatis keluar · basis {totalArmy} Army
                             </span>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
                             {rateCards.map((item) => (
                               <div key={item.label} className="rounded-xl bg-light/70 border border-border p-3">
                                 <p className="text-[10px] font-bold uppercase text-muted">{item.label}</p>
@@ -844,7 +859,7 @@ export function AdminGrowth() {
                                     </span>
                                     <span className="font-black text-dark">{segTotal} Army</span>
                                   </div>
-                                  <div className="grid grid-cols-3 gap-1.5 text-center pt-1">
+                                  <div className="grid grid-cols-4 gap-1 text-center pt-1">
                                     <div className="bg-white/80 rounded-lg p-1.5">
                                       <b className="block text-dark">{seg?.ever_submitted_rate ?? 0}%</b>
                                       <span className="text-[10px] text-muted">Pernah ({seg?.ever_submitted ?? 0})</span>
@@ -852,6 +867,10 @@ export function AdminGrowth() {
                                     <div className="bg-white/80 rounded-lg p-1.5">
                                       <b className="block text-emerald-700">{seg?.active_30d_rate ?? 0}%</b>
                                       <span className="text-[10px] text-muted">30h ({seg?.active_30d ?? 0})</span>
+                                    </div>
+                                    <div className="bg-white/80 rounded-lg p-1.5 ring-1 ring-teal-500/30">
+                                      <b className="block text-teal-700">{seg?.active_14d_rate ?? 0}%</b>
+                                      <span className="text-[10px] text-muted">Aktif ({seg?.active_14d ?? 0})</span>
                                     </div>
                                     <div className="bg-white/80 rounded-lg p-1.5">
                                       <b className="block text-primary">{seg?.active_7d_rate ?? 0}%</b>
@@ -873,13 +892,13 @@ export function AdminGrowth() {
                 {/* Global Army Statistics Grid */}
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted mb-3">
-                    Global Army Statistics ({overview.users.total} Army Terdaftar)
+                    Global Army Statistics ({overview.users.total} Total Army Terdaftar)
                   </h3>
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     <Card className="p-3.5 bg-white border border-border">
                       <p className="text-[11px] font-bold text-muted uppercase">Total Army</p>
                       <p className="text-2xl font-black text-dark mt-1">{overview.users.total}</p>
-                      <div className="flex items-center gap-1.5 mt-2 text-[10px] text-muted">
+                      <div className="flex items-center gap-1.5 mt-2 text-[10px] text-muted flex-wrap">
                         <span className="font-bold text-slate-700">{overview.users.legacy} Legacy</span> •
                         <span className="font-bold text-purple-700">{overview.users.invitation} Invited</span> •
                         <span className="font-bold text-emerald-700">{overview.users.organic} Organic</span>
@@ -888,38 +907,40 @@ export function AdminGrowth() {
 
                     <Card className="p-3.5 bg-emerald-50/60 border border-emerald-200">
                       <div className="flex items-center justify-between gap-1">
-                        <p className="text-[11px] font-bold text-emerald-900 uppercase">Active Users</p>
-                        <span className="text-[10px] font-extrabold text-emerald-800">{formatRatePct(overview.users.active, overview.users.total)}</span>
+                        <p className="text-[11px] font-bold text-emerald-900 uppercase">Army Aktif (≤14h)</p>
+                        <span className="text-[10px] font-extrabold text-emerald-800">{formatRatePct(overview.participation?.active_14d ?? overview.users.active, overview.users.total)}</span>
                       </div>
-                      <p className="text-2xl font-black text-emerald-700 mt-1">{overview.users.active}</p>
-                      <p className="text-[10px] text-emerald-800/80 mt-2">Aktivitas task dlm 3 hari</p>
-                    </Card>
-
-                    <Card className="p-3.5 bg-amber-50/60 border border-amber-200">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="text-[11px] font-bold text-amber-900 uppercase">At Risk</p>
-                        <span className="text-[10px] font-extrabold text-amber-800">{formatRatePct(overview.users.at_risk, overview.users.total)}</span>
-                      </div>
-                      <p className="text-2xl font-black text-amber-700 mt-1">{overview.users.at_risk}</p>
-                      <p className="text-[10px] text-amber-800/80 mt-2">Idle 4 - 7 hari terakhir</p>
+                      <p className="text-2xl font-black text-emerald-700 mt-1">{overview.participation?.active_14d ?? overview.users.active}</p>
+                      <p className="text-[10px] text-emerald-800/80 mt-2">
+                        {overview.participation?.active_7d ?? 0} dlm 7h · {overview.participation?.at_risk_8_14d ?? overview.users.at_risk} idle 8-14h
+                      </p>
                     </Card>
 
                     <Card className="p-3.5 bg-rose-50/60 border border-rose-200">
                       <div className="flex items-center justify-between gap-1">
-                        <p className="text-[11px] font-bold text-rose-900 uppercase">Inactive</p>
-                        <span className="text-[10px] font-extrabold text-rose-800">{formatRatePct(overview.users.inactive, overview.users.total)}</span>
+                        <p className="text-[11px] font-bold text-rose-900 uppercase">Tidak Aktif (&gt;14h)</p>
+                        <span className="text-[10px] font-extrabold text-rose-800">{formatRatePct(overview.participation?.inactive_14d ?? overview.users.inactive, overview.users.total)}</span>
                       </div>
-                      <p className="text-2xl font-black text-rose-700 mt-1">{overview.users.inactive}</p>
-                      <p className="text-[10px] text-rose-800/80 mt-2">Idle &gt; 7 hari / no task</p>
+                      <p className="text-2xl font-black text-rose-700 mt-1">{overview.participation?.inactive_14d ?? overview.users.inactive}</p>
+                      <p className="text-[10px] text-rose-800/80 mt-2">Pasif &gt;14 hari / belum kerjakan task</p>
+                    </Card>
+
+                    <Card className="p-3.5 bg-amber-50/60 border border-amber-200">
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="text-[11px] font-bold text-amber-900 uppercase">Berhenti &gt;14h</p>
+                        <span className="text-[10px] font-extrabold text-amber-800">{formatRatePct(overview.participation?.lapsed_14d ?? 0, overview.users.total)}</span>
+                      </div>
+                      <p className="text-2xl font-black text-amber-700 mt-1">{overview.participation?.lapsed_14d ?? 0}</p>
+                      <p className="text-[10px] text-amber-800/80 mt-2">Pernah task, idle &gt;14 hari</p>
                     </Card>
 
                     <Card className="p-3.5 bg-slate-50 border border-slate-200">
                       <div className="flex items-center justify-between gap-1">
-                        <p className="text-[11px] font-bold text-slate-700 uppercase">Belum Submit Task</p>
-                        <span className="text-[10px] font-extrabold text-slate-700">{formatRatePct(overview.users.never_submitted_task, overview.users.total)}</span>
+                        <p className="text-[11px] font-bold text-slate-700 uppercase">Belum Pernah Task</p>
+                        <span className="text-[10px] font-extrabold text-slate-700">{formatRatePct(overview.participation?.never_attempted ?? overview.users.never_submitted_task, overview.users.total)}</span>
                       </div>
-                      <p className="text-2xl font-black text-slate-800 mt-1">{overview.users.never_submitted_task}</p>
-                      <p className="text-[10px] text-slate-600 mt-2">Perlu dorongan onboarding</p>
+                      <p className="text-2xl font-black text-slate-800 mt-1">{overview.participation?.never_attempted ?? overview.users.never_submitted_task}</p>
+                      <p className="text-[10px] text-slate-600 mt-2">Belum selesaikan/ambil task valid</p>
                     </Card>
                   </div>
                 </div>
@@ -1500,10 +1521,10 @@ export function AdminGrowth() {
                   className="bg-light border border-border rounded-lg px-2.5 py-1.5 text-xs font-semibold text-dark outline-none"
                 >
                   <option value="all">Semua Status Aktivitas</option>
-                  <option value="active">Active (Task &le; 3 hari)</option>
-                  <option value="at_risk">At Risk (Idle 4-7 hari)</option>
-                  <option value="inactive">Inactive (&gt; 7 hari)</option>
-                  <option value="logged_in_no_task">Logged In - No Task</option>
+                  <option value="active">Aktif (Kerjakan Task &le; 14 hari)</option>
+                  <option value="at_risk">Mulai Pasif (Idle 8-14 hari)</option>
+                  <option value="inactive">Tidak Aktif (&gt; 14 hari pasif)</option>
+                  <option value="logged_in_no_task">Logged In - Belum Pernah Task</option>
                   <option value="not_started">Not Started</option>
                 </select>
               </div>
@@ -2100,7 +2121,7 @@ export function AdminGrowth() {
                         <th className="py-3 px-4 text-center">Klik Link</th>
                         <th className="py-3 px-4 text-center">Registrasi</th>
                         <th className="py-3 px-4 text-center">Task 1 Selesai</th>
-                        <th className="py-3 px-4 text-center">Active Now</th>
+                        <th className="py-3 px-4 text-center">Aktif (&le;14h)</th>
                         <th className="py-3 px-4 text-center">Reg %</th>
                         <th className="py-3 px-4 text-center">Aktivasi %</th>
                         <th className="py-3 px-4 text-center">Retention %</th>
@@ -2179,6 +2200,12 @@ export function AdminGrowth() {
                       </strong>
                     </div>
                     <div className="flex justify-between">
+                      <span className="text-muted">Aktif (&le;14 Hari):</span>
+                      <strong className="text-teal-700">
+                        {overview?.participation?.by_acquisition?.legacy?.active_14d ?? 0} ({overview?.participation?.by_acquisition?.legacy?.active_14d_rate ?? 0}%)
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
                       <span className="text-muted">Partisipasi 30 Hari:</span>
                       <strong className="text-emerald-700">
                         {overview?.participation?.by_acquisition?.legacy?.active_30d ?? 0} ({overview?.participation?.by_acquisition?.legacy?.active_30d_rate ?? 0}%)
@@ -2205,6 +2232,12 @@ export function AdminGrowth() {
                       </strong>
                     </div>
                     <div className="flex justify-between">
+                      <span className="text-muted">Aktif (&le;14 Hari):</span>
+                      <strong className="text-teal-700">
+                        {overview?.participation?.by_acquisition?.invitation?.active_14d ?? 0} ({overview?.participation?.by_acquisition?.invitation?.active_14d_rate ?? 0}%)
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
                       <span className="text-muted">Partisipasi 30 Hari:</span>
                       <strong className="text-emerald-700">
                         {overview?.participation?.by_acquisition?.invitation?.active_30d ?? 0} ({overview?.participation?.by_acquisition?.invitation?.active_30d_rate ?? 0}%)
@@ -2228,6 +2261,12 @@ export function AdminGrowth() {
                       <span className="text-muted">Pernah Submit:</span>
                       <strong className="text-emerald-900">
                         {overview?.participation?.by_acquisition?.organic?.ever_submitted ?? 0} ({overview?.participation?.by_acquisition?.organic?.ever_submitted_rate ?? 0}%)
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted">Aktif (&le;14 Hari):</span>
+                      <strong className="text-teal-700">
+                        {overview?.participation?.by_acquisition?.organic?.active_14d ?? 0} ({overview?.participation?.by_acquisition?.organic?.active_14d_rate ?? 0}%)
                       </strong>
                     </div>
                     <div className="flex justify-between">
@@ -2800,8 +2839,8 @@ export function AdminGrowth() {
                     >
                       <option value="not_started">Not Started (Belum Login)</option>
                       <option value="logged_in_no_task">Logged In - No Task</option>
-                      <option value="at_risk">At Risk (Mulai Pasif 4-7 Hari)</option>
-                      <option value="inactive">Inactive (&gt; 7 Hari Pasif)</option>
+                      <option value="at_risk">Mulai Pasif (Idle 8-14 Hari)</option>
+                      <option value="inactive">Tidak Aktif (&gt; 14 Hari Pasif)</option>
                       <option value="new_registration">New Registration</option>
                       <option value="custom">Custom</option>
                     </select>
