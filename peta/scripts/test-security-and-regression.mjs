@@ -1003,8 +1003,9 @@ console.log('\n[42/42] Verifying Growth Total Army & Participation Rate contract
     growthSrc.includes('Total Army PeTa') &&
     growthSrc.includes('Tingkat Partisipasi Army') &&
     growthSrc.includes('Partisipasi per Jalur Akuisisi') &&
-    !growthSrc.includes('Seluruh 156+ Pengguna'),
-    'Growth.tsx must display Total Army, Tingkat Partisipasi Army, and remove hardcoded 156+ text'
+    !growthSrc.includes('Seluruh 156+ Pengguna') &&
+    !growthSrc.includes('(156)'),
+    'Growth.tsx must display Total Army, Tingkat Partisipasi Army, and remove hardcoded 156 labels'
   );
   console.log('  ✓ Growth Total Army & Participation Rate contracts verified.');
 }

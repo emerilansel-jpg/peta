@@ -1488,9 +1488,9 @@ export function AdminGrowth() {
                   className="bg-light border border-border rounded-lg px-2.5 py-1.5 text-xs font-semibold text-dark outline-none"
                 >
                   <option value="all">Semua Akuisisi</option>
-                  <option value="legacy">Legacy Users (156)</option>
-                  <option value="invitation">Invitation Users</option>
-                  <option value="organic">Organic Users</option>
+                  <option value="legacy">Legacy Users{overview?.users ? ` (${overview.users.legacy ?? 0})` : ''}</option>
+                  <option value="invitation">Invitation Users{overview?.users ? ` (${overview.users.invitation ?? 0})` : ''}</option>
+                  <option value="organic">Organic Users{overview?.users ? ` (${overview.users.organic ?? 0})` : ''}</option>
                 </select>
 
                 {/* Activity Status Filter */}
