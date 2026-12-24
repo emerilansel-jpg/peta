@@ -764,16 +764,15 @@ export function AdminGrowth() {
                   const everAttempted = p?.ever_attempted ?? Math.max(0, totalArmy - overview.users.never_submitted_task);
                   const everAttemptedRate = p?.ever_attempted_rate ?? (totalArmy ? Math.round((everAttempted / totalArmy) * 1000) / 10 : 0);
                   const everSubmitted = p?.ever_submitted ?? everAttempted;
-                  const everSubmittedRate = p?.ever_submitted_rate ?? everAttemptedRate;
                   const everApproved = p?.ever_approved ?? 0;
                   const acq = p?.by_acquisition;
 
                   const rateCards = [
-                    { label: 'Partisipasi 7 Hari', count: active7d, rate: active7dRate, sub: 'Kerjakan task dlm 7h', barCls: 'bg-primary' },
-                    { label: 'Partisipasi 14 Hari (Aktif)', count: active14d, rate: active14dRate, sub: 'Batas Army aktif (≤14h)', barCls: 'bg-teal-500' },
-                    { label: 'Partisipasi 30 Hari', count: active30d, rate: active30dRate, sub: 'Kerjakan task dlm 30h', barCls: 'bg-emerald-500' },
-                    { label: 'Partisipasi Bulan Ini', count: activeMonth, rate: activeMonthRate, sub: 'Bulan berjalan (WIB)', barCls: 'bg-blue-500' },
-                    { label: 'Pernah Ikut Task', count: everAttempted, rate: everAttemptedRate, sub: `${everSubmitted} submit (${everSubmittedRate}%) · ${everApproved} approve`, barCls: 'bg-purple-500' },
+                    { label: 'Partisipasi 7 Hari', count: active7d, rate: active7dRate, sub: 'Kerjakan task 7h terakhir', barCls: 'bg-primary', cardCls: 'bg-light/70 border-border' },
+                    { label: 'Partisipasi 14 Hari (Aktif)', count: active14d, rate: active14dRate, sub: 'Batas status aktif (≤14h)', barCls: 'bg-teal-500', cardCls: 'bg-teal-50/50 border-teal-200' },
+                    { label: 'Partisipasi 30 Hari', count: active30d, rate: active30dRate, sub: 'Kerjakan task 30h terakhir', barCls: 'bg-emerald-500', cardCls: 'bg-light/70 border-border' },
+                    { label: 'Partisipasi Bulan Ini', count: activeMonth, rate: activeMonthRate, sub: 'Bulan berjalan (WIB)', barCls: 'bg-blue-500', cardCls: 'bg-light/70 border-border' },
+                    { label: 'Pernah Ikut Task', count: everAttempted, rate: everAttemptedRate, sub: `${everSubmitted} submit · ${everApproved} approve`, barCls: 'bg-purple-500', cardCls: 'bg-light/70 border-border' },
                   ];
 
                   const acqCards: Array<{ key: 'legacy' | 'invitation' | 'organic'; title: string; badgeCls: string; cardCls: string }> = [
@@ -783,98 +782,138 @@ export function AdminGrowth() {
                   ];
 
                   return (
-                    <Card className="p-4 sm:p-5 bg-white border border-border space-y-4">
-                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                        <div className="rounded-2xl bg-gradient-to-br from-dark to-slate-800 text-white p-4 lg:w-72 shrink-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">Army Aktif (≤14 Hari)</p>
-                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                    <Card className="p-4 sm:p-5 bg-white border border-border space-y-5">
+                      {/* Top Hero Banner: Active Army vs Dynamic Total Army */}
+                      <div className="rounded-2xl bg-gradient-to-br from-dark to-slate-800 text-white p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-white/75">
+                              Army Aktif (≤14 Hari)
+                            </p>
+                            <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 tabular-nums">
                               {active14dRate}% aktif
                             </span>
+                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-400/25 tabular-nums">
+                              {inactive14d} Tidak Aktif ({inactive14dRate}%)
+                            </span>
                           </div>
-                          <div className="flex items-baseline gap-1.5 mt-1.5">
-                            <span className="text-4xl font-black tracking-tight text-emerald-300">{active14d}</span>
-                            <span className="text-lg font-extrabold text-white/75">/ {totalArmy}</span>
-                            <span className="text-xs font-semibold text-white/80 ml-0.5">Total Army</span>
+                          <div className="flex items-baseline gap-2 flex-wrap">
+                            <span className="text-4xl font-black tracking-tight text-emerald-300 tabular-nums">
+                              {active14d}
+                            </span>
+                            <span className="text-xl font-extrabold text-white/75 tabular-nums">
+                              / {totalArmy}
+                            </span>
+                            <span className="text-sm font-semibold text-white/80">
+                              Total Army
+                            </span>
                           </div>
-                          <p className="text-[11px] text-rose-300 font-semibold mt-1.5">
-                            {inactive14d} Tidak Aktif ({inactive14dRate}% · &gt;14 hari / belum task)
-                          </p>
-                          <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-white/80 mt-2.5 pt-2 border-t border-white/10">
-                            <span><b>{overview.users.legacy}</b> Legacy</span>
-                            <span>•</span>
-                            <span><b>{overview.users.invitation}</b> Invited</span>
-                            <span>•</span>
-                            <span><b>{overview.users.organic}</b> Organic</span>
-                          </div>
-                          <p className="text-[10px] text-white/55 mt-1.5">
-                            Hanya yang kerjakan task ≤14h · Total bertambah otomatis saat Army baru join
+                          <p className="text-xs text-white/70">
+                            Hanya yang benar-benar kerjakan task ≤14 hari · Total bertambah otomatis saat Army baru join
                           </p>
                         </div>
 
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-                              Tingkat Partisipasi Army
-                            </h3>
-                            <span className="text-[10px] text-muted">
-                              Dihitung dari task non auto-cancelled · tidak aktif &gt;14h otomatis keluar · basis {totalArmy} Army
-                            </span>
+                        <div className="lg:w-80 shrink-0 lg:border-l lg:border-white/10 lg:pl-5 pt-3 lg:pt-0 border-t border-white/10 lg:border-t-0 space-y-3">
+                          <div>
+                            <div className="flex items-center justify-between text-[11px] font-semibold tabular-nums mb-1.5">
+                              <span className="text-emerald-300">{active14d} Aktif (≤14h)</span>
+                              <span className="text-rose-300">{inactive14d} Tidak Aktif (&gt;14h)</span>
+                            </div>
+                            <div className="w-full h-2 bg-rose-500/25 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-emerald-400 rounded-full transition-all"
+                                style={{ width: `${Math.min(100, Math.max(0, active14dRate))}%` }}
+                              />
+                            </div>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-                            {rateCards.map((item) => (
-                              <div key={item.label} className="rounded-xl bg-light/70 border border-border p-3">
-                                <p className="text-[10px] font-bold uppercase text-muted">{item.label}</p>
-                                <div className="flex items-baseline justify-between gap-1 mt-1">
-                                  <span className="text-2xl font-black text-dark">{item.rate}%</span>
-                                  <span className="text-xs font-bold text-slate-600">{item.count}/{totalArmy}</span>
-                                </div>
-                                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mt-2">
+                          <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+                            <div className="rounded-lg bg-white/10 px-2 py-1.5">
+                              <b className="block text-sm text-white tabular-nums">{overview.users.legacy}</b>
+                              <span className="text-white/70">Legacy</span>
+                            </div>
+                            <div className="rounded-lg bg-white/10 px-2 py-1.5">
+                              <b className="block text-sm text-white tabular-nums">{overview.users.invitation}</b>
+                              <span className="text-white/70">Invited</span>
+                            </div>
+                            <div className="rounded-lg bg-white/10 px-2 py-1.5">
+                              <b className="block text-sm text-white tabular-nums">{overview.users.organic}</b>
+                              <span className="text-white/70">Organic</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Full-Width Participation Cards */}
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                            Tingkat Partisipasi Army
+                          </h3>
+                          <span className="text-[11px] text-muted">
+                            Dihitung dari task non auto-cancelled · tidak aktif &gt;14h otomatis keluar · basis {totalArmy} Army
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+                          {rateCards.map((item) => (
+                            <div key={item.label} className={`rounded-xl border p-3.5 flex flex-col justify-between ${item.cardCls}`}>
+                              <p className="text-[11px] font-bold uppercase tracking-wide text-muted leading-snug">
+                                {item.label}
+                              </p>
+                              <div className="mt-2.5 flex items-baseline justify-between gap-2 flex-wrap">
+                                <span className="text-2xl font-black text-dark tracking-tight tabular-nums leading-none">
+                                  {item.rate}%
+                                </span>
+                                <span className="text-xs font-bold text-slate-700 bg-white border border-border rounded-md px-2 py-0.5 tabular-nums shrink-0">
+                                  {item.count}/{totalArmy}
+                                </span>
+                              </div>
+                              <div className="mt-3">
+                                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                                   <div
                                     className={`h-full rounded-full ${item.barCls}`}
                                     style={{ width: `${Math.min(100, Math.max(0, item.rate))}%` }}
                                   />
                                 </div>
-                                <p className="text-[10px] text-muted mt-1.5">{item.sub}</p>
+                                <p className="text-[11px] text-muted mt-2 leading-snug">{item.sub}</p>
                               </div>
-                            ))}
-                          </div>
+                            </div>
+                          ))}
                         </div>
                       </div>
 
                       {acq && (
-                        <div className="pt-3 border-t border-border">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-2">
+                        <div className="pt-4 border-t border-border">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-muted mb-2.5">
                             Partisipasi per Jalur Akuisisi
                           </p>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                             {acqCards.map(({ key, title, badgeCls, cardCls }) => {
                               const seg = acq[key];
                               const segTotal = seg?.total ?? overview.users[key] ?? 0;
                               return (
-                                <div key={key} className={`rounded-xl border p-3 text-xs ${cardCls}`}>
-                                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                                <div key={key} className={`rounded-xl border p-3.5 text-xs ${cardCls}`}>
+                                  <div className="flex items-center justify-between gap-2 mb-2.5">
                                     <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${badgeCls}`}>
                                       {title}
                                     </span>
-                                    <span className="font-black text-dark">{segTotal} Army</span>
+                                    <span className="font-black text-dark tabular-nums">{segTotal} Army</span>
                                   </div>
-                                  <div className="grid grid-cols-4 gap-1 text-center pt-1">
-                                    <div className="bg-white/80 rounded-lg p-1.5">
-                                      <b className="block text-dark">{seg?.ever_submitted_rate ?? 0}%</b>
-                                      <span className="text-[10px] text-muted">Pernah ({seg?.ever_submitted ?? 0})</span>
+                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center">
+                                    <div className="bg-white/85 rounded-lg py-2 px-1.5">
+                                      <b className="block text-sm text-dark tabular-nums">{seg?.ever_submitted_rate ?? 0}%</b>
+                                      <span className="text-[11px] text-muted tabular-nums">Pernah ({seg?.ever_submitted ?? 0})</span>
                                     </div>
-                                    <div className="bg-white/80 rounded-lg p-1.5">
-                                      <b className="block text-emerald-700">{seg?.active_30d_rate ?? 0}%</b>
-                                      <span className="text-[10px] text-muted">30h ({seg?.active_30d ?? 0})</span>
+                                    <div className="bg-white/85 rounded-lg py-2 px-1.5">
+                                      <b className="block text-sm text-emerald-700 tabular-nums">{seg?.active_30d_rate ?? 0}%</b>
+                                      <span className="text-[11px] text-muted tabular-nums">30h ({seg?.active_30d ?? 0})</span>
                                     </div>
-                                    <div className="bg-white/80 rounded-lg p-1.5 ring-1 ring-teal-500/30">
-                                      <b className="block text-teal-700">{seg?.active_14d_rate ?? 0}%</b>
-                                      <span className="text-[10px] text-muted">Aktif ({seg?.active_14d ?? 0})</span>
+                                    <div className="bg-white/95 rounded-lg py-2 px-1.5 ring-1 ring-teal-500/35">
+                                      <b className="block text-sm text-teal-700 tabular-nums">{seg?.active_14d_rate ?? 0}%</b>
+                                      <span className="text-[11px] text-muted tabular-nums">Aktif ({seg?.active_14d ?? 0})</span>
                                     </div>
-                                    <div className="bg-white/80 rounded-lg p-1.5">
-                                      <b className="block text-primary">{seg?.active_7d_rate ?? 0}%</b>
-                                      <span className="text-[10px] text-muted">7h ({seg?.active_7d ?? 0})</span>
+                                    <div className="bg-white/85 rounded-lg py-2 px-1.5">
+                                      <b className="block text-sm text-primary tabular-nums">{seg?.active_7d_rate ?? 0}%</b>
+                                      <span className="text-[11px] text-muted tabular-nums">7h ({seg?.active_7d ?? 0})</span>
                                     </div>
                                   </div>
                                 </div>
@@ -894,53 +933,63 @@ export function AdminGrowth() {
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted mb-3">
                     Global Army Statistics ({overview.users.total} Total Army Terdaftar)
                   </h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                    <Card className="p-3.5 bg-white border border-border">
-                      <p className="text-[11px] font-bold text-muted uppercase">Total Army</p>
-                      <p className="text-2xl font-black text-dark mt-1">{overview.users.total}</p>
-                      <div className="flex items-center gap-1.5 mt-2 text-[10px] text-muted flex-wrap">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <Card className="p-4 bg-white border border-border flex flex-col justify-between">
+                      <div>
+                        <p className="text-[11px] font-bold text-muted uppercase">Total Army</p>
+                        <p className="text-2xl font-black text-dark mt-1.5 tabular-nums">{overview.users.total}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-3 text-[11px] text-muted flex-wrap tabular-nums">
                         <span className="font-bold text-slate-700">{overview.users.legacy} Legacy</span> •
                         <span className="font-bold text-purple-700">{overview.users.invitation} Invited</span> •
                         <span className="font-bold text-emerald-700">{overview.users.organic} Organic</span>
                       </div>
                     </Card>
 
-                    <Card className="p-3.5 bg-emerald-50/60 border border-emerald-200">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="text-[11px] font-bold text-emerald-900 uppercase">Army Aktif (≤14h)</p>
-                        <span className="text-[10px] font-extrabold text-emerald-800">{formatRatePct(overview.participation?.active_14d ?? overview.users.active, overview.users.total)}</span>
+                    <Card className="p-4 bg-emerald-50/60 border border-emerald-200 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-bold text-emerald-900 uppercase">Army Aktif (≤14h)</p>
+                          <span className="text-[11px] font-extrabold text-emerald-800 bg-white/80 px-1.5 py-0.5 rounded tabular-nums shrink-0">{formatRatePct(overview.participation?.active_14d ?? overview.users.active, overview.users.total)}</span>
+                        </div>
+                        <p className="text-2xl font-black text-emerald-700 mt-1.5 tabular-nums">{overview.participation?.active_14d ?? overview.users.active}</p>
                       </div>
-                      <p className="text-2xl font-black text-emerald-700 mt-1">{overview.participation?.active_14d ?? overview.users.active}</p>
-                      <p className="text-[10px] text-emerald-800/80 mt-2">
+                      <p className="text-[11px] text-emerald-800/80 mt-3 tabular-nums">
                         {overview.participation?.active_7d ?? 0} dlm 7h · {overview.participation?.at_risk_8_14d ?? overview.users.at_risk} idle 8-14h
                       </p>
                     </Card>
 
-                    <Card className="p-3.5 bg-rose-50/60 border border-rose-200">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="text-[11px] font-bold text-rose-900 uppercase">Tidak Aktif (&gt;14h)</p>
-                        <span className="text-[10px] font-extrabold text-rose-800">{formatRatePct(overview.participation?.inactive_14d ?? overview.users.inactive, overview.users.total)}</span>
+                    <Card className="p-4 bg-rose-50/60 border border-rose-200 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-bold text-rose-900 uppercase">Tidak Aktif (&gt;14h)</p>
+                          <span className="text-[11px] font-extrabold text-rose-800 bg-white/80 px-1.5 py-0.5 rounded tabular-nums shrink-0">{formatRatePct(overview.participation?.inactive_14d ?? overview.users.inactive, overview.users.total)}</span>
+                        </div>
+                        <p className="text-2xl font-black text-rose-700 mt-1.5 tabular-nums">{overview.participation?.inactive_14d ?? overview.users.inactive}</p>
                       </div>
-                      <p className="text-2xl font-black text-rose-700 mt-1">{overview.participation?.inactive_14d ?? overview.users.inactive}</p>
-                      <p className="text-[10px] text-rose-800/80 mt-2">Pasif &gt;14 hari / belum kerjakan task</p>
+                      <p className="text-[11px] text-rose-800/80 mt-3">Pasif &gt;14 hari / belum kerjakan task</p>
                     </Card>
 
-                    <Card className="p-3.5 bg-amber-50/60 border border-amber-200">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="text-[11px] font-bold text-amber-900 uppercase">Berhenti &gt;14h</p>
-                        <span className="text-[10px] font-extrabold text-amber-800">{formatRatePct(overview.participation?.lapsed_14d ?? 0, overview.users.total)}</span>
+                    <Card className="p-4 bg-amber-50/60 border border-amber-200 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-bold text-amber-900 uppercase">Berhenti &gt;14h</p>
+                          <span className="text-[11px] font-extrabold text-amber-800 bg-white/80 px-1.5 py-0.5 rounded tabular-nums shrink-0">{formatRatePct(overview.participation?.lapsed_14d ?? 0, overview.users.total)}</span>
+                        </div>
+                        <p className="text-2xl font-black text-amber-700 mt-1.5 tabular-nums">{overview.participation?.lapsed_14d ?? 0}</p>
                       </div>
-                      <p className="text-2xl font-black text-amber-700 mt-1">{overview.participation?.lapsed_14d ?? 0}</p>
-                      <p className="text-[10px] text-amber-800/80 mt-2">Pernah task, idle &gt;14 hari</p>
+                      <p className="text-[11px] text-amber-800/80 mt-3">Pernah task, idle &gt;14 hari</p>
                     </Card>
 
-                    <Card className="p-3.5 bg-slate-50 border border-slate-200">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="text-[11px] font-bold text-slate-700 uppercase">Belum Pernah Task</p>
-                        <span className="text-[10px] font-extrabold text-slate-700">{formatRatePct(overview.participation?.never_attempted ?? overview.users.never_submitted_task, overview.users.total)}</span>
+                    <Card className="p-4 bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-bold text-slate-700 uppercase">Belum Pernah Task</p>
+                          <span className="text-[11px] font-extrabold text-slate-700 bg-white px-1.5 py-0.5 rounded tabular-nums shrink-0">{formatRatePct(overview.participation?.never_attempted ?? overview.users.never_submitted_task, overview.users.total)}</span>
+                        </div>
+                        <p className="text-2xl font-black text-slate-800 mt-1.5 tabular-nums">{overview.participation?.never_attempted ?? overview.users.never_submitted_task}</p>
                       </div>
-                      <p className="text-2xl font-black text-slate-800 mt-1">{overview.participation?.never_attempted ?? overview.users.never_submitted_task}</p>
-                      <p className="text-[10px] text-slate-600 mt-2">Belum selesaikan/ambil task valid</p>
+                      <p className="text-[11px] text-slate-600 mt-3">Belum selesaikan/ambil task valid</p>
                     </Card>
                   </div>
                 </div>
